@@ -38,20 +38,15 @@ import numpy as np
 import glob
 import os
 import sys
-
-import pandas as pd
 from pathlib import Path
-
 from typing import List, Union
 
 # Importación de Funciones de Transformación y Reutilización
 # Se importan las funciones de procesamiento de datos compartidas (read_files)
 # y la lógica de clasificación de productos (Master_Products/column_processing).
-from Fill_Rate.Process_ETL.Process_Files import  read_files,clean_sku
-from Master_Products.column_processing import (obtain_new_products, assign_sku_base, assign_info_by_key,
-                              assign_gpp_by_portafolio, verify_psd, verify_gpp,
-                              corded_or_cordless_or_gas, assing_qty_batteries, assing_voltaje,
-                              assign_bare, assign_sub_brand, review_sku_base_with_diferent_category)
+from Sales.Process_ETL.Process_Files import  *
+from Master_Products.Process_ETL.column_processing import *
+from Fill_Rate.Process_ETL.Process_Files import read_files
 def consolidar_parquets(carpeta_path):
     """
     Escanea una carpeta, busca todos los archivos .parquet y los une en un solo gran DataFrame.
@@ -118,8 +113,8 @@ def main():
         #----  Cargo dataframes
         #-----------------------------
         df_fill_rate=read_files(path_fill_rate_update)
-        df_sales=consolidar_parquets(path_sales_update)
-        df_demand=consolidar_parquets(path_demand_update)
+        df_sales=read_files_parquets(path_sales_update)
+        df_demand=read_files_parquets(path_demand_update)
 
         df_master_products=pd.read_excel(path_master_products, dtype=str, engine='openpyxl')
         df_sku_review=pd.read_excel(path_New_Products, dtype=str, engine='openpyxl')

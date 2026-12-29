@@ -31,41 +31,10 @@ import pandas as pd
 import numpy as np
 import sys
 
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
-from Master_Products.Update_md_products import update_master_data
+from Sales.Process_ETL.Process_Files import clean_sku
+from Master_Products.Process_ETL.column_processing import update_master_data,update_file_hts
 
 
-
-def update_file_hts(md_product,lst_columns_hts,df_hts):
-    """
-    Filtra el Maestro de Productos por la SBU 'HMT' y realiza una validación de calidad sobre las columnas HTS. Clasifica
-    cada SKU en base a dos reglas:
-        1) Si es un 'New sku' (no está en el archivo HTS de referencia).
-        2) Si es un 'SKU Existente' pero le faltan datos en campos HTS clave (valores que solo contienen el separador '-' después del concatenado).
-    Args:
-        md_product (pd.DataFrame): El DataFrame del Maestro de Productos principal.
-        lst_columns_hts (list): Lista de columnas HTS y de clasificación necesarias.
-        df_hts (pd.DataFrame): El DataFrame de referencia de HTS (archivo de trabajo).
-    Returns: pd.DataFrame: DataFrame listo para exportar que contiene solo los SKUs HMT con la columna 'check_sku'
-             actualizada para indicar si es un SKU nuevo o si requiere revisión de datos faltantes.
-    """
-    # Filtro de md_products aquellos sku de hts y las columnas que necesito
-    df_filter_hts=md_product[(md_product['GPP SBU']=='HMT' )|
-                             (md_product['GPP SBU']=='STR' ) ][lst_columns_hts].copy()
-    # determino una lst que indica si el sku del md esta en el archivo de hts
-    mask_sku_md=df_filter_hts['SKU'].isin(df_hts['SKU'])
-    # asigno si el sku es nuevo o no
-    df_filter_hts['source_sku']=np.where(
-                                mask_sku_md, 
-                                'SKU Ya Existente', 
-                                'Nueva Existencia'
-                             )
-  
-    # ordeno dataframe de salida
-    df_filter_hts=df_filter_hts.sort_values(by=['source_sku','SKU','SKU Base'])
-    df_filter_hts=df_filter_hts[lst_columns_hts+['source_sku']]
-    df_filter_hts=df_filter_hts.fillna('-')
-    return df_filter_hts
 
 def main():
     """	

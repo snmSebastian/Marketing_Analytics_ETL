@@ -1,66 +1,319 @@
-'''
-#=======================================================
-# 📦 MÓDULO ETL: ORQUESTACIÓN DE CARGA COMPLETA (FULL LOAD) DE VENTAS
-#=======================================================
+"""
+Funciones de lectura, preparación y enriquecimiento de datos de ventas.
 
-Propósito: 
-    Este script funciona como el ORQUESTADOR (Pipeline Manager) del proceso ETL 
-    (Extraer, Transformar, Cargar) para la consolidación históri
-Reutilización:
-    Reutiliza funciones base de lectura, estandarización y escritura modular definidas 
-    en el dominio de Fill Rate (Fill_Rate.Process_ETL.Process_Files), estandarizando 
-    la metodología de procesamiento de datos transaccionales.
+Permite consolidar archivos Parquet, normalizar columnas, construir claves de
+cruce y calcular métricas mediante tablas de productos, países y referencias
+de NPI y Gross-to-Net.
 
-Enriquecimiento de Datos:
-    Aplica una serie de transformaciones y cruces clave para enriquecer los datos brutos, 
-    incluyendo:
-    1. Atribución de NSV (Net Sales Value) mediante el factor G2N (Gross-to-Net).
-    2. Clasificación de NPI (New Product Introduction) y asignación de VR (Valoración de Referencia).
-    3. Cálculo de métricas secundarias (Precio Unitario, Baterías Vendidas, etc.).
+Las funciones reciben rutas o DataFrames y devuelven datos transformados,
+modifican algunos objetos recibidos o escriben archivos Parquet agrupados
+por 'fk_year_month'. Algunas funciones también imprimen mensajes de progreso,
+advertencias o información de diagnóstico.
 
-Datos Maestros Utilizados:
-    - Códigos de País (Country Codes)
-    - Maestro de Productos (Master Data Product)
-    - Tabla Gross-to-Net (G2N%)
-    - Tablas de Clasificación NPI (New/Carryover, Combo %)
+Este archivo define operaciones reutilizables; el código disponible no
+incluye la secuencia que las ejecuta ni la carga de las tablas de referencia.
 
-Salida:
-    Archivos Parquet particionados por Año y Mes.
+Los nombres y formatos de las columnas deben corresponder a los esperados
+por cada función. Las normalizaciones y los valores usados cuando no hay
+coincidencias varían entre operaciones.
+"""
 
-Funciones Propias de este Módulo (Cálculos y Transformaciones Específicas):
-    - assign_nsv
-    - assign_selling_unit_price
-    - assign_NPI_New_Carryover
-    - LaunchYear_VR
-    - assign_num_batteries
-    - assign_NSV_NPI_w_Combo
-
-💡 NOTA DE SENIOR:
-Mucho ojo con la función `assign_nsv`. Si la tabla de `Gross-to-Net` no tiene la 
-combinación exacta de (Fecha + Región + Marca + SBU), el NSV se va a calcular mal 
-o quedará en cero.
-    
-    '''
-
-#--------------------------------------------------
-#---------------- LIBRERIAS -----------------------
-#--------------------------------------------------
+#====================================================
+#---  LIBRERIAS
+#====================================================
 # Liberia
 import pandas as pd
 import numpy as np
 # Permite buscar y recuperar una lista de nombres de archivos que coinciden con un patrón específico.
 import glob
 import os
+import pyarrow as pa
 
-# Importo funciones creadas que seran usadas nuevamente
-from Fill_Rate.Process_ETL.Process_Files import read_files, asign_country_code, process_columns, group_parquet,format_columns
+import time
 
-
-import pandas as pd # Asumo que pandas está importado
 
 #====================================================
-#--- FUNCIONES PARA CREAR COLUMNAS CALCULADAS
+#---  LECTURA Y ESCRITURA DE ARCHIVOS PARQUET
 #====================================================
+
+
+
+def read_files_parquets(
+    input_path,
+    columns=None,
+    *,
+    mostrar_progreso=True,
+):
+    """
+    Lee archivos Parquet con backend Arrow, consolida sus datos
+    y convierte todas las columnas a texto respaldado por Arrow,
+    en mayúsculas y sin espacios en los extremos.
+
+    Parameters
+    ----------
+    input_path : str
+        Directorio que contiene los archivos .parquet.
+    columns : iterable[str] or None
+        Columnas que se deben leer. None carga todas.
+    mostrar_progreso : bool
+        Muestra avance y duración por columna.
+
+    Returns
+    -------
+    pd.DataFrame or None
+        Resultado consolidado, o None si ninguna lectura tiene éxito.
+
+    Notes
+    -----
+    Requiere pandas >= 2.0 y una versión compatible de PyArrow.
+    Conserva valores ausentes como ausentes.
+    Los errores ordinarios de lectura omiten el archivo.
+    Un MemoryError detiene la ejecución.
+    """
+    if int(pd.__version__.split(".", 1)[0]) < 2:
+        raise RuntimeError(
+            "Esta función requiere pandas >= 2.0."
+        )
+
+    if columns is not None:
+        if isinstance(columns, str):
+            raise TypeError(
+                "columns debe ser una colección de nombres, no un texto."
+            )
+
+        columns = list(columns)
+
+        if not all(isinstance(col, str) for col in columns):
+            raise TypeError(
+                "Todos los elementos de columns deben ser cadenas."
+            )
+
+        if len(columns) != len(set(columns)):
+            raise ValueError(
+                "columns contiene nombres duplicados."
+            )
+
+    dtype_texto = pd.StringDtype(storage="pyarrow")
+
+    files = glob.glob(
+        os.path.join(input_path, "*.parquet")
+    )
+
+    if not files:
+        print(
+            f"Advertencia: No se encontraron archivos .parquet "
+            f"en '{input_path}'.",
+            flush=True,
+        )
+        return None
+
+    frames = []
+    fallidos = 0
+
+    for numero, filename in enumerate(files, start=1):
+        nombre = os.path.basename(filename)
+
+        if mostrar_progreso:
+            print(
+                f"Leyendo {numero}/{len(files)}: {nombre}",
+                flush=True,
+            )
+
+        try:
+            frame = pd.read_parquet(
+                filename,
+                engine="pyarrow",
+                columns=columns,
+                dtype_backend="pyarrow",
+            )
+
+        except MemoryError:
+            raise
+
+        except PermissionError:
+            fallidos += 1
+            print(
+                f"[ERROR] Permiso denegado: {nombre}.",
+                flush=True,
+            )
+            continue
+
+        except Exception as error:
+            fallidos += 1
+            print(
+                f"[ERROR] No se pudo leer {nombre}: "
+                f"{type(error).__name__}: {error}",
+                flush=True,
+            )
+            continue
+
+        frames.append(frame)
+
+        # Elimina el alias local; frames conserva los datos.
+        del frame
+
+    del files
+
+    if not frames:
+        print(
+            "Advertencia: Ningún archivo se pudo leer correctamente.",
+            flush=True,
+        )
+        return None
+
+    if fallidos:
+        print(
+            f"Advertencia: Se omitieron {fallidos} archivo(s). "
+            "El resultado será parcial.",
+            flush=True,
+        )
+
+    if mostrar_progreso:
+        print(
+            f"Consolidando {len(frames)} archivo(s)...",
+            flush=True,
+        )
+
+    if len(frames) == 1:
+        result = frames.pop()
+        result.index = pd.RangeIndex(len(result))
+    else:
+        result = pd.concat(
+            frames,
+            axis=0,
+            ignore_index=True,
+            sort=False,
+        )
+
+    # Retira referencias a los DataFrames de entrada.
+    del frames
+
+    total_columnas = len(result.columns)
+
+    for numero, col in enumerate(result.columns, start=1):
+        if mostrar_progreso:
+            print(
+                f"Normalizando {numero}/{total_columnas}: {col!r}",
+                flush=True,
+            )
+
+        inicio = time.perf_counter()
+
+        result[col] = (
+            result[col]
+            .astype(dtype_texto)
+            .str.upper()
+            .str.strip()
+        )
+
+        if mostrar_progreso:
+            print(
+                f"Completada {col!r}: "
+                f"{time.perf_counter() - inicio:.2f} s",
+                flush=True,
+            )
+
+    return result
+
+
+def group_parquet(df_processed, output_path, name=str):
+    """ Guarda un dataframe consolidado en archivos Parquet segmentados por año-mes.
+    Args:
+        df_processed (pd.DataFrame): DataFrame ya limpio y procesado. Debe contener la columna 'fk_year_month'.
+        output_path (str): Ruta del directorio donde se guardarán los archivos Parquet particionados.
+        name (str, optional): Prefijo para los nombres de los archivos Parquet generados. Por defecto es 'fill_rate'. 
+
+    Returns:
+        None: La función no devuelve un valor, sino que guarda los archivos en el disco.
+    """
+    # 1. Asegurar que la carpeta destino existe (evita errores de I/O)
+    os.makedirs(output_path, exist_ok=True)
+
+    # 2. Agrupamos
+    # Se crea un mapeo de indices donde
+        # llave: fk_year_month
+        #valor: indice de filas que poseen dicha llave
+        
+    groups = df_processed.groupby('fk_year_month', sort=False)
+
+    for period, group in groups:
+        # Construcción eficiente de la ruta
+        filename = f"{name}_{period}.parquet"
+        full_path = os.path.join(output_path, filename)
+        
+        # 3. Guardar: Usamos el engine 'pyarrow' explícitamente (es el más rápido)
+        # y desactivamos el índice para ahorrar espacio y tiempo de cómputo.
+        group.to_parquet(
+            full_path, 
+            index=False, 
+            engine='pyarrow', 
+            compression='snappy' # Equilibrio perfecto entre peso y velocidad
+        )
+
+#====================================================
+#---  LIMPIEZA Y ESTANDARIZACIÓN DE DATOS
+#====================================================
+def clean_sku(df,name_column:str):
+    """
+    Limpia y estandariza la columna del argumento de entrada eliminando caracteres no deseados.
+    Solo permite: Letras (A-Z), Números (0-9), y los caracteres /, \, ., -
+    """
+    
+    # El patrón define una "lista blanca":
+    # ^ dentro de [] significa "todo lo que NO sea lo siguiente"
+    # A-Z0-9: Letras y números
+    # /: Barra inclinada
+    # \\: Barra invertida (se usan dos para escapar el carácter en Python)
+    # \.: Punto (se escapa porque en regex el punto significa "cualquier carácter")
+    # \-: Guion (se pone al final para evitar que defina un rango)
+    allowed_pattern = r'[^A-Z0-9/\\.\-]'
+    df[name_column] = df[name_column].fillna('').astype(str)
+    df[name_column] = (
+        df[name_column]
+        .astype(str)          # Convierte a texto para evitar errores con nulos o números
+        .str.upper()          # Convierte todo a mayúsculas
+        # El replace elimina espacios y caracteres especiales en un solo paso:
+        #.str.replace(allowed_pattern, '', regex=True)
+        .str.replace('#',' ',regex=False)
+        .str.strip()
+
+    )
+    return df
+
+def format_columns(df: pd.DataFrame, lst_columns_str: list, lst_columns_float: list) -> pd.DataFrame:
+    """
+    Convierte las columnas especificadas a str o float, manejando errores de conversión:
+    - Los errores en float se convierten a NaN y luego a 0.
+    - Los valores NaN/nulos/errores en str se convierten a la cadena vacía "".
+    """
+    df=df[lst_columns_str+lst_columns_float].copy()
+    #  CONVERSIÓN Y LIMPIEZA DE CADENAS (STR)
+    for col in lst_columns_str:
+        df[col] = (
+            df[col]
+            .astype(str)
+            .str.lower()
+            .str.replace("nan", "", regex=False)
+            .str.strip()
+            .fillna("")
+        )
+        
+   
+
+    #  CONVERSIÓN A FLOTANTE (FLOAT) con manejo de errores
+    for col in lst_columns_float:
+        df[col] = (
+            pd.to_numeric(df[col], errors="coerce")
+            .fillna(0)
+            .astype(np.float32)
+        )
+        
+    return df
+
+#====================================================
+#--- PREPARACIÓN DE VENTAS Y CLAVES DE CRUCE
+#====================================================
+
 def process_columns_sales(df_consolidated,lst_columns):
     """    
         Renombra, calcula columnas clave ('fk_year_month', 'clasification', 'fk_date_country_customer_clasification',
@@ -96,7 +349,6 @@ def process_columns_sales(df_consolidated,lst_columns):
                 print(f"Error: La columna {e} no se encontró en los archivos. ")
     return df_processed
 
-
 def assing_region(df_country,df_processed):
     """
     Realiza un mapeo optimizado de Región mediante un diccionario de búsqueda (Hash Map).
@@ -118,6 +370,9 @@ def assing_region(df_country,df_processed):
     df_processed['Region'] = df_processed['fk_Country'].map(mapping_dict)
     return df_processed
 
+#====================================================
+#---CÁLCULO DE MÉTRICAS DE VENTAS
+#====================================================
 def assign_nsv(df_processed, df_md_product, df_gross_to_net,df_country):
     """
     Asigna la Venta Neta (NSV) al DataFrame principal (Sales/Demand) mediante dos cruces Left Join:
@@ -282,11 +537,8 @@ def assign_NPI_New_Carryover(df_processed,df_npi,df_country):
 
 
     df_processed['New New/Carryover']=df_processed['New New/Carryover'].fillna('Core')
-    df_processed['NSV']=df_processed['NSV'].fillna(0)
-    df_processed['NSV']=df_processed['NSV'].astype(float)
-    df_processed['Incremental %'] = pd.to_numeric(df_processed['Incremental %'], errors='coerce')
-    df_processed['Incremental %']=df_processed['Incremental %'].fillna(0)
-    df_processed['Incremental %'] = df_processed['Incremental %'].astype(float)
+    df_processed['NSV']=pd.to_numeric(df_processed['NSV'], errors='coerce').fillna(0).astype('float32')
+    df_processed['Incremental %']=pd.to_numeric(df_processed['Incremental %'], errors='coerce').fillna(0).astype('float32')
     df_processed['NPI Incremental Sales $']=df_processed['NSV']*df_processed['Incremental %']
     cols_to_drop = ['fk_YearMonthRegionySku','Incremental %','fk_NPI','Country','Region']
    
@@ -478,6 +730,19 @@ def assign_fk_YearRegionSku(df_processed, df_country):
     return df_processed
 
 def sodimac(df_processed,df_customers):
+     """
+    Clasifica ventas según la presencia de 'sodimac' en el nombre del cliente.
+
+    Args:
+         df_processed (pd.DataFrame): Ventas con 'fk_Sold_To_Customer_Code'.
+         df_customers (pd.DataFrame): Referencia con
+             'fk_Sold-To Customer Code' y 'Sold-To Customer Name'.
+
+     Returns:
+         pd.DataFrame: Resultado con 'Sodimac' igual a 'Sodimac' u 'Others',
+             sin el código ni el nombre incorporados desde la referencia.
+     """
+       
      df_processed['fk_Sold_To_Customer_Code']=df_processed['fk_Sold_To_Customer_Code'].astype(str).str.lower().str.strip()
      df_customers['fk_Sold-To Customer Code']=df_customers['fk_Sold-To Customer Code'].astype(str).str.lower().str.strip()
      df_customers=df_customers.drop_duplicates('fk_Sold-To Customer Code')
@@ -502,3 +767,8 @@ def sodimac(df_processed,df_customers):
      df_processed=df_processed.drop(columns=['fk_Sold-To Customer Code','Sold-To Customer Name'])
 
      return df_processed
+
+
+
+
+

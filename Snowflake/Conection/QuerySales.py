@@ -1,7 +1,20 @@
 """
-Módulo de orquestación para la extracción de datos de VENTAS desde Snowflake.
-Utiliza los componentes de conexión (Conection) para realizar consultas 
-al Data Warehouse y obtener el histórico de facturación.
+EXTRACCIÓN DE VENTAS Y FACTURACIÓN
+--------------------------------
+Extrae datos de facturación de Snowflake, con información de clientes,
+productos, regiones, cantidades e importes.
+
+FLUJO DE TRABAJO:
+1. Conecta con PROD_MARTS.LAGBI mediante SSO.
+3. Normaliza nombres específicos de países y añade el sufijo MTD cuando corresponde.
+4. Selecciona el identificador de producto y aplica clean_sku a fk_SKU.
+5. Guarda QuerySales.parquet en la ruta configurada.
+
+NOTAS:
+El filtro utiliza FMTH_ID_FINANCIAL y no establece un límite superior.
+fk_SKU toma el primer valor no nulo entre PROD_ID_HRMZ, PROD_ID y PROD_KEY.
+fk_Date y fk_year_month se construyen como texto a partir del periodo financiero.
+La transformación de fk_SKU depende de la función externa clean_sku.
 """
 
 import snowflake.connector
@@ -11,17 +24,19 @@ from Fill_Rate.Process_ETL.Process_Files import clean_sku
     
 def main():
     """
-    Orquesta el flujo de extracción de datos de Ventas.
-    El proceso incluye:
-     1) Conexión a Snowflake vía Password (Service Account) o SSO.
-     2) Ejecución de query de facturación histórica.
-     3) Carga de resultados en DataFrame.
-    Returns: None: La función orquesta el proceso y no devuelve un valor.
+    Extrae ventas y guarda el resultado en QuerySales.parquet.
+
+    Utiliza SalesPaths.INPUT_RAW_UPDATE_DIR como directorio de salida.
+    Consulta la facturación con el filtro temporal definido en el SQL,
+    elimina PROD_ID y PROD_KEY, aplica clean_sku a fk_SKU y exporta sin índice.
+
+    No devuelve un valor. Si query devuelve None, imprime un error y termina.
+    No captura otros errores; el cierre de la conexión depende de query.
     """
     from config_paths import SalesPaths      
     sales_update_raw_dir = SalesPaths.INPUT_RAW_UPDATE_DIR
     print("-" * 55)
-    print("--- INICIANDO PROCESO: SALES DATA EXTRACTION ---")
+    print(">>> INICIANDO PROCESO: SALES DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_MARTS",Schema="LAGBI")
     #conexion=conectar_snowflake_password(Database="PROD_MARTS",Schema="LAGBI")
@@ -115,9 +130,11 @@ def main():
             FX_NSV_FINANCIAL_PLRATE AS "fx_nsv_financial",
             OUTBOUND_BCRNCY_USD_PLRATE AS "Outbound",
             DISPATCH_BCRNCY_AMT AS "GSV Local"
-        FROM base
-        """
-#        WHERE FMTH_ID_FINANCIAL >= TO_CHAR(ADD_MONTHS(CURRENT_DATE(), -8), 'YYYYMM');
+            FROM base
+            WHERE FMTH_ID_FINANCIAL >= TO_CHAR(ADD_MONTHS(CURRENT_DATE(), -12), 'YYYYMM');
+ 
+                       """
+#        WHERE FMTH_ID_FINANCIAL >= TO_CHAR(ADD_MONTHS(CURRENT_DATE(), -1), 'YYYYMM');
     df_querySales=query(conexion,sql)
     
     if df_querySales is None:
@@ -129,7 +146,7 @@ def main():
     
     df_querySales.to_parquet(sales_update_raw_dir /'QuerySales.parquet', index=False)
     #print(df_queryDemand.head())
-    print("---PROCESO FINALIZADO: SALES DATA EXTRACTION ---")
+    print(">>> PROCESO FINALIZADO: SALES DATA EXTRACTION >>>")
 
 
 if __name__ == "__main__":

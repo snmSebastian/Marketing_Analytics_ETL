@@ -1,30 +1,21 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
 """
+
 
 #==================
 #--- LIBRERIAS
@@ -46,18 +37,17 @@ def main():
     Returns: None: La función ejecuta procesos externos y envía una notificación por email
     """
     print(f'{"="*80}')
-    print("---  INICIANDO PROCESO:PIPELINE QUERY SKU NAME---")
+    print("--- INICIANDO PROCESO:UPDATES ETL ---")
     print(f'{"="*80}')
 
     #==================================================================
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
-
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -79,33 +69,18 @@ def main():
     DIRECTORIO_RAIZ_MODULOS = BASE_PATH / 'Scripts'
     # Nombre del MÓDULO ETL que queremos ejecutar (NO la ruta del archivo)
     # Corresponde a Master_Products/Update_md_products.py
-    
-    #modulo_products = 'Master_Products.Update_md_products' 
-    #modulo_sku_review='Master_Products.Generate_sku_review'
-    #modulo_hts='Master_Products.Update_File_HTS'
-    #modulo_pwt='Master_Products.Update_File_PWT'
-    #modulo_customers='Master_Customers.Update'
     #modulo_demand='Demand.Process_ETL.Update'
-    #modulo_fill_rate='Fill_Rate.Process_ETL.Update'
-    #modulo_sales='Sales.Process_ETL.Update'
-    modulo_QuerySkuName='Snowflake.Conections.QueryNameSku'
-    #modulo_QueryDemand='Snowflake.Conections.QueryDemand'
-
+    
+    modulo_query_edas='Snowflake.Conection.QueryEDAS'         
+    modulo_Query_Meli='Datamind.main.Update_meli'
+    modulo_update_datamind='Datamind.main.Update' 
+    modulo_campaigns='Campaigns.Campaigns_with_sales'
     # Diccionario de módulos a ejecutar: {nombre_amigable: nombre_del_modulo}
     MODULOS_ETL = {
-        #"Demand Update": modulo_demand,
-        #"Fill Rate Update": modulo_fill_rate,
-        #"Sales Update": modulo_sales,
-        #"Master Customers Update": modulo_customers,
-
-        #"Master Products Update": modulo_products,
-        #"HTS Update": modulo_hts,
-        #"PWT Update": modulo_pwt,
-        #"SKU Review Generation": modulo_sku_review,
-
-        #"QueryDemand": modulo_QueryDemand,
-        "QuerySkuName": modulo_QuerySkuName
-
+        "Quuery_EDAS":modulo_query_edas,
+        "Query Meli":modulo_Query_Meli,
+        "Update_datamind":modulo_update_datamind,
+        "Update_campaigns":modulo_campaigns
     }
     
     # ===============================
@@ -115,7 +90,7 @@ def main():
     # Diccionario para almacenar los resultados: {nombre_amigable: (codigo_salida, output)}
 
     resultados_ejecucion = {}
-    print("\n---  INICIANDO EJECUCIÓN PIPELINE QUERY SKU NAME ---")
+    print("\n---  INICIANDO EJECUCIÓN PIPELINE MELI - DATAMIND ---")
 
     for nombre_amigable, modulo in MODULOS_ETL.items():
         #print(f"\n| Ejecutando: {nombre_amigable} ({modulo})...")
@@ -129,18 +104,29 @@ def main():
     # --- DEFINICION SUBJECT Y BOD
     # ===================================================
     SUBJECTS_ETL = [
-        "Información de SKU Name actualizada",  # Éxito (lst_subject[0])
-        "🚨 ERROR CRÍTICO: Fallo en ETL - Archivo SKU Name NO GENERADO" # Fallo (lst_subject[1])
+        "Actualizacion Datamind",  # Éxito (lst_subject[0])
+        "ERROR:Actualizacion Datamind " # Fallo (lst_subject[1])
     ]
     # Definición de Body (Plantillas HTML COMPLETAS)
         # lst_body[0]: Body de Éxito
         # Puedes usar {total_modulos}
     BODY_TEMPLATE_EXITO = f"""
     <html>
-    <body>
-        <h2 style="color: green;">✅ La query que extrae la información de SKU Name de snowflake se ejecuto de manera exitosa
-        y está lista para revisión</h2>
+    <body style="font-family: Calibri, sans-serif; color: #333; line-height: 1.5;">
         
+        
+        <p>Hola,</p>
+        <p> La informacion </p> 
+        <ul style="padding-left: 20px; font-size: 1em;">
+               <li>Mercado Libre</li>
+               <li>Datamind</li>
+               <li>Campañas </li>
+               <li>EDAS </li>
+          </ul>
+            
+        <p>Se ha actualizado correctamente.Se procedera a actualizar el dataflow correspondiente. </p>
+
+        <hr style="border: 0; border-top: 1px solid #ddd; margin: 20px 0;">
         <p>Saludos.</p>
 
         <p style="margin-top: 20px; font-family: Calibri, sans-serif; font-size: 11pt;">
@@ -152,32 +138,32 @@ def main():
     </html>
     """
 
-    #### **B. Body de Fallo (`lst_body[1]`): Error en la Generación**
 
-    BODY_TEMPLATE_FALLO = f"""
+
+    #### **B. Body de Fallo (`lst_body[1]`): Error en la Generación**
+    BODY_TEMPLATE_ERROR = f"""
     <html>
-    <body>
-        <h2 style="color: red;">🚨 ¡ALERTA! Fallos en la ejecución de la query de SKU Name de snowflake</h2>
-        <p>Estimado equipo,</p>
-        <p>La query ha fallado. Se detectaron errores
-        <p>Por esta razón, la información de<b>SKU Name</b> <b>NO se ha actualizado</b> o podría contener información incompleta/errónea.</p>
+    <body style="font-family: Calibri, sans-serif; color: #333; line-height: 1.5;">
         
+        <p>Hola,</p>
+        <p> La informacion NO se ha actualizado correctamente:</p>
         
-        <p><b>Detalle de Módulos con Error:</b></p>
-        {{detalle_errores}}
-        
+        <p style="margin-top: 20px;">Ya me encuentro trabajando en la solución  para restaurar el flujo correcto. Les notificaré de inmediato en cuanto la nueva versión esté limpia, actualizada y lista para trabajar.</p>
+                    
+                        
         <p>Saludos.</p>
 
         <p style="margin-top: 20px; font-family: Calibri, sans-serif; font-size: 11pt;">
         <b>Sebastian Nuñez.</b><br>
-        Data Science & Data Base Analyst.<br>
+        Data Scientist & Data Base Analyst.<br>
         Stanley Black & Decker, Inc.
         </p>
-        
     </body>
     </html>
     """
-    BODY_TEMPLATES = [BODY_TEMPLATE_EXITO, BODY_TEMPLATE_FALLO]
+
+
+    BODY_TEMPLATES = [BODY_TEMPLATE_EXITO, BODY_TEMPLATE_ERROR]
     # =============================
     # --- ENVIO DE CORREO
     # =============================

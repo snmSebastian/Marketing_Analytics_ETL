@@ -1,23 +1,13 @@
 """
-LA LLAVE MAESTRA DE LA NUBE: CONECTOR CORE SNOWFLAKE
 ---------------------------------------------------
-Este script es el cordón umbilical entre nuestros procesos locales y el Data Warehouse 
-global (Caspian/Snowflake). Su misión es abrir la puerta de forma segura para que 
-podamos traer la data de ventas, demanda y maestros sin tener que andar descargando 
-reportes manuales que pesan toneladas.
+Conecta con Snowflake mediante navegador externo o credenciales configuradas
+y ejecuta SQL para obtener resultados como DataFrames de pandas.
 
-Es el "Traductor Oficial" que convierte consultas SQL en DataFrames de Pandas listos 
-para procesar.
+Las funciones reciben la base de datos y el esquema, o una conexión y SQL.
+Imprimen mensajes de estado o error y devuelven None ante errores capturados.
+No cierran conexiones ni cursores.
 
-FLUJO DE TRABAJO:
-1. Apertura del Portal: Lanza la autenticación vía SSO (Single Sign-On), abriendo 
-   tu navegador para validar que eres tú.
-2. Negociación de Acceso: Configura el Warehouse, Rol y Esquema específicos para 
-   que Snowflake sepa qué recursos usar y no nos bloquee.
-3. Extracción de Oro: Ejecuta el query y hace el fetch de los datos directamente 
-   a memoria, saltándose el paso de generar archivos intermedios.
-
-💡 NOTA DE SENIOR:
+NOTA:
 ¡Mucho cuidado! Este módulo es una LIBRERÍA CORE. Prácticamente todos los scripts 
 de extracción (`QuerySales`, `QueryDemand`, `QueryNameSku`) dependen de este archivo. 
 Si cambias algo en `conn_params` (como el warehouse o el rol), podrías romper el 
@@ -58,14 +48,14 @@ def conectar_snowflake_sso(Database:str, Schema:str):
 
     try:
         # Establecer la conexión
-        print("Iniciando autenticación... Por favor, revisa tu navegador.")
+        print(">>> Iniciando autenticación... Por favor, revisa tu navegador.")
         ctx = snowflake.connector.connect(**conn_params)
         
-        print("Conexión exitosa.")
+        print(">>> Conexión exitosa.")
         return ctx
 
     except Exception as e:
-        print(f"Error al conectar: {e}")
+        print(f">>> Error al conectar: {e}")
         return None
 
 
@@ -128,6 +118,11 @@ def query(conexion,sql:str):
         result=cs.execute(sql).fetch_pandas_all()
         return result
     except Exception as e:
-        print(f"Error al ejecutar la consulta: {e}")
+        print(f">>> Error al ejecutar la consulta: {e}")
         return None
-
+    finally:
+            if conexion is not None:
+                try:
+                    conexion.close()
+                except Exception as e:
+                    print(f">>> Error al cerrar la conexión: {e}")

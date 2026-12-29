@@ -1,30 +1,21 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
 """
+
 
 #==================
 #--- LIBRERIAS
@@ -46,17 +37,17 @@ def main():
     Returns: None: La función ejecuta procesos externos y envía una notificación por email
     """
     print(f'{"="*80}')
-    print("--- INICIANDO PROCESO: PIPELINE MD PRODUCTS & MD CUSTOMERS ---")
+    print(">>> INICIANDO PROCESO: PIPELINE MD PRODUCTS & MD CUSTOMERS ---")
     print(f'{"="*80}')
     
     #==================================================================
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -118,8 +109,8 @@ def main():
     # --- DEFINICION SUBJECT Y BOD
     # ===================================================
     SUBJECTS_ETL = [
-        "Archivo MD PRODUCTS & MD CUSTOMERS ACTUALIZADOS",  # Éxito (lst_subject[0])
-        "ERROR: Archivos MD PRODUCTS & MD CUSTOMERS NO ACTUALIZADOS" # Fallo (lst_subject[1])
+        "Files MD Products & MD Customers Updates",  # Éxito (lst_subject[0])
+        "ERROR: Files MD Products & MD Customers NOT Updates" # Fallo (lst_subject[1])
     ]
     # Definición de Body (Plantillas HTML COMPLETAS)
         # lst_body[0]: Body de Éxito
@@ -129,28 +120,15 @@ def main():
 <html>
 <body style="font-family: Arial, sans-serif; color: #333; line-height: 1.5; max-width: 600px;">
 
-    <h2 style="font-size: 16px; margin-bottom: 20px;">✓ Tarea completada: Archivos MD listos</h2>
-
-    <p>Hola, Sebastián:</p>
-    <p>Ya se actualizaron los archivos principales de productos y clientes con la siguiente información:</p>
+    <p>Hola:</p>
+    <p>Se han actualizado los siguientes archivos:</p>
     
     <ul style="padding-left: 20px; margin-bottom: 20px;">
-        <li style="margin-bottom: 8px;">
-            <strong>Productos (MD Products):</strong> 
-            Revisión de códigos HTS y PWT. Información nueva de los proyectos Dewalt XR, Dewalt IND, Dewalt P&P y Power Connect.
-        </li>
-        <li style="margin-bottom: 8px;">
-            <strong>Clientes (MD Customers):</strong> 
-            Nuevos clientes ingresados y revisión de los nombres actuales.
-        </li>
-        <li style="margin-bottom: 8px;">
-            <strong>Respaldos (HTS y PWT):</strong> 
-            Carga de nuevos códigos (SKU) si aplicaba.
-        </li>
-        <li style="margin-bottom: 8px;">
-            <strong>Revisión de SKU:</strong> 
-            Lista de nuevos códigos y control de los que tienen problemas.
-        </li>
+        <li> Master Products</li>
+        <li> Master Customers</li>
+        <li> Workfile HTS</li>
+        <li> Workfile PWT</li>
+        <li> SKU Review</li>
     </ul>
 
     <p style="margin-bottom: 5px;"><strong>Enlaces directos:</strong></p>
@@ -160,10 +138,11 @@ def main():
         <a href="https://ecentral.sharepoint.com/:x:/r/sites/LAGAnalyticsDataRepository/_layouts/15/Doc.aspx?sourcedoc=%7BF499513E-5950-4965-9A65-A61B4B47F455%7D&file=Master_Customers.xlsx&action=default&mobileredirect=true" target="_blank" style="color: #0066cc; text-decoration: none;">[Ver MD Customers]</a>
     </p>
 
-    <p style="margin-top: 30px; font-size: 12px; color: #777;">
-        Control automático de procesos.<br>
-        <strong>Sebastián Núñez</strong>
-    </p>
+  <p style="margin-top: 20px; font-family: Calibri, sans-serif; font-size: 11pt;">
+         <b>Sebastian Nuñez.</b><br>
+         Data Scientist & Data Base Analyst.<br>
+         Stanley Black & Decker, Inc.
+         </p>
 
 </body>
 </html>
@@ -178,21 +157,19 @@ def main():
 <html>
 <body style="font-family: Arial, sans-serif; color: #333; line-height: 1.5; max-width: 600px;">
 
-    <h2 style="font-size: 16px; margin-bottom: 20px; color: #b30000;">✗ Alerta: Error en la actualización de archivos MD</h2>
-
-    <p>Hola, Sebastián:</p>
-    <p>El proceso automático no terminó correctamente. Hubo un problema al intentar actualizar los archivos de productos y clientes.</p>
+    <p>Hola:</p>
+    <p>El proceso automático NO terminó correctamente. Hubo un problema al intentar actualizar los archivos de productos y clientes.</p>
     
-    <p style="background-color: #f9f9f9; padding: 12px; border-left: 3px solid #b30000; margin: 15px 0;">
+    <p>
         <strong>Estado del proceso:</strong> El flujo se detuvo. Es necesario revisar la conexión a las fuentes de datos o el formato de los archivos de origen (HTS, PWT o SKU Review).
     </p>
 
   
-
-    <p style="margin-top: 30px; font-size: 12px; color: #777;">
-        Control automático de errores.<br>
-        <strong>Sebastián Núñez</strong>
-    </p>
+ <p style="margin-top: 20px; font-family: Calibri, sans-serif; font-size: 11pt;">
+        <b>Sebastian Nuñez.</b><br>
+        Data Scientist & Data Base Analyst.<br>
+        Stanley Black & Decker, Inc.
+        </p>
 
 </body>
 </html>

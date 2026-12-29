@@ -1,6 +1,6 @@
 '''
 Módulo de orquestación para la Carga Completa (Full Load) de los datos de Demanda (Demand).
-Reutiliza funciones genéricas de E/L del módulo Fill_Rate y define lógica de transformación (T)
+Reutiliza funciones genéricas de E/L del módulo Sales y define lógica de transformación (T)
 específica para Demanda, incluyendo un mapeo de país distinto y una clave de unicidad adaptada.
 
 Contiene las siguientes funciones:
@@ -8,6 +8,10 @@ Contiene las siguientes funciones:
 - asign_country_code: Asigna el código de país a cada fila del DataFrame df usando el DataFrame country como referencia.
 - process_columns: Procesa las columnas relevantes del DataFrame df y las convierte a mayúsculas.
 - group_parquet: Guarda un DataFrame consolidado en archivos Parquet segmentados por año-mes.
+Funciones de preparación y enriquecimiento de datos de Demanda.
+
+
+
 '''
 
 #--------------------------------------------------
@@ -23,10 +27,14 @@ import os
 from pathlib import Path
 import sys
 
-from Fill_Rate.Process_ETL.Process_Files import read_files, group_parquet,format_columns
-from Sales.Process_ETL.Process_Files import assign_nsv,assign_NPI_New_Carryover,assign_fk_YearRegionSku
+#from Sales.Process_ETL.Process_Files import assign_nsv,assign_NPI_New_Carryover,assign_fk_YearRegionSku, read_files, group_parquet,format_columns
 
 # Asgina pais segun el demand group
+
+#====================================================
+#--- ASIGNACIÓN DE PAÍSES
+#====================================================
+
 def asign_country_code(df_consolidated, df_country):
         """
         Asigna el código de país (fk_Country) a cada registro utilizando la columna 'Demand Group'
@@ -55,6 +63,11 @@ def asign_country_code(df_consolidated, df_country):
         df_consolidated['fk_Country'] = search_col.map(country_map).fillna(df_consolidated['Demand Group'])
 
         return df_consolidated
+
+
+#====================================================
+#--- ENRIQUECIMIENTO DE GPP Y PRODUCTOS
+#====================================================
 
 def asign_gpp(df_consolidated, df_gpp):
     """
@@ -118,7 +131,11 @@ def asign_skuName(df_consolidated,df_skuName):
         on='fk_SKU',
         how='left')
     return df_consolidated
-    
+
+
+#====================================================
+#--- PREPARACIÓN DE PERÍODOS Y COLUMNAS
+#====================================================    
 # Procesa las columnas relevantes del DataFrame df y las convierte a mayúsculas.    
 def process_columns(df_consolidated,lst_columns):
     ""    
@@ -160,9 +177,29 @@ def process_columns(df_consolidated,lst_columns):
                 print(f"Error: La columna {e} no se encontró en los archivos. ")
     return df_processed
 
+
+#====================================================
+#--- CÁLCULO DE DIFERENCIA POR TASAS DE CAMBIO
+#====================================================
+
 def assign_FX_NSV_LC(df_consolidated,df_fx_rate):
      """
        Genera la variable (nsv_lc_cy/fx_cy)-(nsv_lc_py/fx_py)
+
+        Args:
+         df_consolidated (pd.DataFrame): Datos con 'fk_year_month', 'fk_Country',
+             'CRNCY_KEY' y 'FORECAST_VALUE_GSV_LC'.
+         df_fx_rate (pd.DataFrame): Referencia con 'Year', 'Month', 'Country',
+             'Currency' y 'Adjusted Rate'.
+
+     Returns:
+         pd.DataFrame: Resultado con 'Adjusted Rate_CY', 'Adjusted Rate_PY'
+             y 'FX_NSV_LC' = importe/tasa CY - importe/tasa PY.
+
+     Notes:
+         Busca el período indicado y el mismo mes del año anterior.
+         Crea claves en ambos objetos. Las tasas ausentes pasan a cero;
+         no controla divisiones por cero ni duplicados de la referencia.
      """
      #LLAVE PARA OBTENER FX CY
      df_consolidated['fk_YearMonthCountryCrncy']=(df_consolidated['fk_year_month'] + '-' +
@@ -219,10 +256,25 @@ def assign_FX_NSV_LC(df_consolidated,df_fx_rate):
      df_consolidated.drop(columns=[col for col in cols_to_drop if col in df_consolidated.columns], inplace=True)
      return df_consolidated    
 
-import numpy as np
+
+#====================================================
+#--- CLASIFICACIÓN DE GRUPOS SODIMAC
+#====================================================
 
 def sodimac(df_consolidated):
-    """Clasifica los registros según el grupo de demanda de Sodimac."""
+    """
+    Identifica los grupos de demanda incluidos en la lista Sodimac.
+
+    Args:
+        df_consolidated (pd.DataFrame): Datos con 'Demand Group'.
+
+    Returns:
+        pd.DataFrame: Copia con 'Sodimac' igual a 'Sodimac' para los grupos
+            reconocidos, u 'Others' para los restantes.
+
+    Notes:
+        Compara los grupos exactamente, sin normalizar mayúsculas ni espacios.
+    """
     
     # 
     lst_sodimac = {'ARSODIMAC', 'CHSODIMAC', 'COSODIMAC', 'PESODIMAC'}
@@ -237,6 +289,11 @@ def sodimac(df_consolidated):
     return df_consolidated
 
 
+
+
+#====================================================
+#--- ELIMINACIÓN DE ARCHIVOS PARQUET
+#====================================================
 
 def delete_parquet_files(folder_path: str):
 

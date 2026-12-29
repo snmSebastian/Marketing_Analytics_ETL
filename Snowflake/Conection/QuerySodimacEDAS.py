@@ -1,7 +1,18 @@
 """
-Módulo de orquestación para la extracción de datos de Demanda desde Snowflake.
-Utiliza los componentes de conexión (Conection) para realizar consultas 
-al Data Warehouse y obtener el histórico de Forecast actualizado.
+Extrae datos de Sodimac desde EDAS y los entrega a group_parquet.
+
+    FLUJO DE TRABAJO:
+    1. Conecta con PROD_MARTS.EDAS_POS mediante SSO.
+    2. Filtra los indicadores de Sodimac definidos en el SQL.
+    3. Selecciona el año y mes fiscales iguales al año y mes de la fecha actual.
+    4. Ajusta el nombre de fk_year_month y aplica clean_sku a PROD_KEY.
+    5. Llama a group_parquet con la ruta configurada y el nombre Sodimac_EDAS.
+
+     NOTAS:
+    Utiliza SodimacPaths.OUTPUT_PROCESSED_PARQUETS_DIR_EDAS como destino.
+    Renombra temporalmente PROD_KEY como SKU para llamar a clean_sku.
+    El tratamiento de los archivos depende de la función externa group_parquet.
+
 """
 
 import snowflake.connector
@@ -12,7 +23,7 @@ from Fill_Rate.Process_ETL.Process_Files import group_parquet,clean_sku
 
 def main():
     """
-    Orquesta el flujo de extracción de datos de Demanda.
+    Orquesta el flujo de extracción de datos de SodimacEDAS.
     El proceso incluye:
      1) Conexión a Snowflake vía SSO.
      2) Ejecución de query con filtros de periodo fiscal actual.
@@ -23,7 +34,7 @@ def main():
 
     sodimac_edas_update_output_dir = SodimacPaths.OUTPUT_PROCESSED_PARQUETS_DIR_EDAS
     print("-" * 55)
-    print("---  INICIANDO PROCESO: SODIMAC EDAS DATA EXTRACTION ---")
+    print(">>>  INICIANDO PROCESO: SODIMAC EDAS DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_MARTS",Schema="EDAS_POS")
     sql="""
@@ -69,7 +80,7 @@ def main():
 
     group_parquet(df_querySodimac,sodimac_edas_update_output_dir , name='Sodimac_EDAS')
 
-    print("--- PROCESO FINALIZADO: SODIMAC EDAS DATA EXTRACTION ---")
+    print(">>> PROCESO FINALIZADO: SODIMAC EDAS DATA EXTRACTION >>>")
 
 
 if __name__ == "__main__":

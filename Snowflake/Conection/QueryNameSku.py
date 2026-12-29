@@ -1,49 +1,42 @@
 """
-EL DNI DE PRODUCTOS: EXTRACTOR MAESTRO DE SKUS
----------------------------------------------
-Este script es el "fotógrafo oficial" de nuestros productos en Snowflake. Su chamba 
-es traernos la información más actualizada y limpia de cada SKU, incluyendo su marca, 
-cómo se clasifica (GPP) y si usa cable o batería. Es la fuente de verdad para que 
-todos los demás procesos (ventas, demanda, maestro de productos) hablen el mismo 
-idioma sobre qué es cada producto. Sin esto, la clasificación de productos sería 
-un desastre.
+EXTRACCIÓN DEL MAESTRO DE PRODUCTOS
+---------------------------------
+Extrae identificadores, descripciones, marcas, jerarquías GPP y fuentes
+de energía desde DIM_FINAL_PRODUCT en Snowflake.
 
 FLUJO DE TRABAJO:
-1. Abre el portal a Snowflake: Se conecta al Data Warehouse para acceder a la tabla 
-   maestra de productos (`DIM_FINAL_PRODUCT`).
-2. Pide el "Acta de Nacimiento": Ejecuta una consulta SQL para extraer todos los 
-   detalles relevantes de cada SKU (descripción, marca, jerarquía GPP, tipo de energía).
-3. Filtro de Nacionalidad: Solo trae los productos de los sistemas ERP que nos 
-   interesan (SAPC11, SAPE03, QADAR, etc.), dejando fuera la basura.
-4. Guarda la foto en alta resolución: Almacena la data en un archivo Parquet, 
-   listo para ser consumido por el "Cerebro de Productos" y otros módulos.
+1. Conecta con PROD_EDW.DIMENSIONS mediante SSO.
+2. Consulta los atributos de producto sin filtros activos.
+3. Aplica clean_sku a la columna SKU.
+4. Guarda el resultado en el archivo Parquet configurado.
 
-💡 NOTA DE SENIOR:
-¡Ojo con el SQL! La lista de `FINAL_GPP_DESC_SYS` es un filtro crítico. Si el 
-negocio decide incluir productos de un nuevo sistema ERP, hay que actualizar ese 
-`IN (...)` en el query. Si no, esos SKUs simplemente no aparecerán en ningún reporte. 
-Este script es una LIBRERÍA CORE para la consistencia de datos; cualquier cambio 
-aquí impacta directamente la definición de producto en todo el pipeline.
+NOTAS:
+SKU toma el primer valor no nulo entre prod_id_hrmz, prod_id_hrmz_key
+y prod_id_hrmz_parent, en ese orden.
+El filtro por FINAL_GPP_DESC_SYS está comentado y no limita la extracción.
+La transformación de SKU depende de la función externa clean_sku.
 """
 
 import snowflake.connector
 
 from .Conection import conectar_snowflake_sso, query, conectar_snowflake_password
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
+from Sales.Process_ETL.Process_Files import clean_sku
     
 def main():
     """
-    Orquesta el flujo de extracción de datos de Demanda.
-    El proceso incluye:
-     1) Conexión a Snowflake vía SSO.
-     2) Ejecución de query con filtros de periodo fiscal actual.
-     3) Carga de resultados en DataFrame.
-    Returns: None: La función orquesta el proceso y no devuelve un valor.
+    Extrae el maestro de productos y lo guarda en formato Parquet.
+
+    Utiliza MasterProductsPaths.INPUT_RAW_SkuName_FILE como ruta de salida.
+    Consulta DIM_FINAL_PRODUCT sin filtros, aplica clean_sku a SKU
+    y exporta sin índice.
+
+    No devuelve un valor. Imprime el inicio y el fin del proceso.
+    No captura errores; el cierre de la conexión depende de query.
     """
     from config_paths import MasterProductsPaths
     SkuName_update_raw_dir = MasterProductsPaths.INPUT_RAW_SkuName_FILE
     print("-" * 55)
-    print("---  INICIANDO PROCESO: MASTER PRODUCTS DATA EXTRACTION ---")
+    print(">>>  INICIANDO PROCESO: MASTER PRODUCTS DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_EDW",Schema="DIMENSIONS")
     #conexion=conectar_snowflake_password(Database="PROD_EDW",Schema="DIMENSIONS")
@@ -72,19 +65,16 @@ def main():
 
             FINAL_GPP_DESC_SYS as "System"
 
-        FROM PROD_EDW.DIMENSIONS.DIM_FINAL_PRODUCT
-         WHERE FINAL_GPP_DESC_SYS IN ('SAPC11','SAPE03','QADAR','SAPBYD','QADCH','QADPE','QADBR')
-        
-       
-
+        FROM PROD_EDW.DIMENSIONS.DIM_FINAL_PRODUCT     
     """
+
    # WHERE FINAL_GPP_DESC_SYS IN ('SAPC11','SAPE03','QADAR','SAPBYD','QADCH','QADPE','QADBR')
 
     df_queryNameSku=query(conexion,sql)
     df_queryNameSku=clean_sku(df_queryNameSku,'SKU')
     df_queryNameSku.to_parquet(SkuName_update_raw_dir, index=False)
     #print(df_queryDemand.head())
-    print("--- PROCESO FINALIZADO: MASTER PRODUCTS DATA EXTRACTION ---")
+    print(">>> PROCESO FINALIZADO: MASTER PRODUCTS DATA EXTRACTION >>>")
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ import sys
 import re
 import gc
 from Fill_Rate.Process_ETL.Process_Files import asign_country_code, read_files
-from Sales.Process_ETL.Update import read_files_parquets
+from Sales.main.Update import read_files_parquets
 
 import pandas as pd
 import numpy as np

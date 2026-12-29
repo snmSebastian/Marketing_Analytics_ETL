@@ -1,26 +1,16 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
@@ -41,12 +31,18 @@ PYTHON_EXECUTABLE = sys.executable
 
 def main():
     """
-    Define, itera y ejecuta secuencialmente todos los módulos ETL configurados (MODULOS_ETL). Captura el código
-    de salida y el output de cada ejecución para generar un reporte de estado final. Finalmente, utiliza
-    send_etl_report para notificar el resultado por correo electrónico.
-    
-    Args: None
-    Returns: None: La función ejecuta procesos externos y envía una notificación por email
+    Ejecuta los módulos configurados y delega el envío del reporte de resultados.
+
+    Recorre MODULOS_ETL en su orden de definición, imprime la salida recibida
+    y registra el código y los mensajes de cada ejecución.
+
+    Returns:
+        None: Delega ejecuciones y notificación a las funciones de .Emails.
+
+    Notes:
+        Un código de salida no cero no interrumpe este bucle por sí mismo.
+        Si una función llamada lanza una excepción, esta se propaga y puede
+        impedir la ejecución de los módulos restantes o el envío del reporte.
     """
     print(f'{"="*80}')
     print("--- INICIANDO PROCESO:UPDATES ETL ---")
@@ -56,10 +52,10 @@ def main():
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -82,26 +78,19 @@ def main():
     # Corresponde a Master_Products/Update_md_products.py
     
     #modulo_products = 'Master_Products.Update_md_products' 
-    modulo_sku_review='Master_Products.Generate_sku_review'
-    #modulo_hts='Master_Products.Update_File_HTS'
-    #modulo_pwt='Master_Products.Update_File_PWT'
-    modulo_customers='Master_Customers.Update'
-    modulo_demand='Demand.Process_ETL.Update'
-    modulo_fill_rate='Fill_Rate.Process_ETL.Update'
-    modulo_sales='Sales.Process_ETL.Update'
+    modulo_sku_review='Master_Products.main.Generate_sku_review'
+    modulo_customers='Master_Customers.main.Update'
+    modulo_demand='Demand.main.Update'
+    #modulo_fill_rate='Fill_Rate.Process_ETL.Update'
+    modulo_sales='Sales.main.Update'
     #modulo_sku_name_datalake='Snowflake.Conection.QuerySales'
 
     # Diccionario de módulos a ejecutar: {nombre_amigable: nombre_del_modulo}
     MODULOS_ETL = {
         "Demand Update": modulo_demand,
-        "Fill Rate Update": modulo_fill_rate,
+        #"Fill Rate Update": modulo_fill_rate,
        "Sales Update": modulo_sales,
-        "Master Customers Update": modulo_customers,
-
-        #"Master Products Update": modulo_products,
-        #"HTS Update": modulo_hts,
-        #"PWT Update": modulo_pwt,
-       
+        "Master Customers Update": modulo_customers,   
         "SKU Review Generation": modulo_sku_review
        
     }
@@ -113,7 +102,7 @@ def main():
     # Diccionario para almacenar los resultados: {nombre_amigable: (codigo_salida, output)}
 
     resultados_ejecucion = {}
-    print("\n--- INICIANDO EJECUCIÓN PIPELINE DEM-FILLRATE-SALES-CUSTOMERS-SKU ---")
+    print("\n>>> INICIANDO EJECUCIÓN PIPELINE DEM-FILLRATE-SALES-CUSTOMERS-SKU >>>")
 
     for nombre_amigable, modulo in MODULOS_ETL.items():
         #print(f"\n| Ejecutando: {nombre_amigable} ({modulo})...")
@@ -169,14 +158,11 @@ def main():
         <p>El proceso ETL falló. Se detectaron <b>{{num_fallidos}} errores</b> de un total de <b>{{total_modulos}} módulos</b>. Se requiere revisión inmediata.</p>
         
         <p style="font-weight: bold; color: red; margin-top: 15px;">
-            🚫 Proceso Detenido: Hasta que el problema se solucione, la <b>actualización de los Dataflows</b> de Demand, Sales, Fill Rate, Master Customers ha sido <b>paralizada</b> para evitar inyectar datos corruptos.
+             Proceso Detenido: Hasta que el problema se solucione, la <b>actualización de los Dataflows</b> de Demand, Sales, Fill Rate, Master Customers ha sido <b>paralizada</b> para evitar inyectar datos corruptos.
         </p>
         
         <hr style="border: 1px solid #ccc;">
 
-        <h3>Resumen de Errores:</h3>
-        
-        
         <p style="margin-top: 30px;">Saludos.</p>
         
         <p style="margin-top: 20px; font-family: Calibri, sans-serif; font-size: 11pt;">
@@ -193,7 +179,9 @@ def main():
     # =============================
     
     # Llamada a la función
-    lst_email = ['sebastian.nunez@sbdinc.com','Adrian.Orozco@sbdinc.com']
+    #lst_email = ['sebastian.nunez@sbdinc.com','Adrian.Orozco@sbdinc.com']
+    lst_email = ['sebastian.nunez@sbdinc.com']
+        
     send_etl_report(
         resultados_ejecucion, 
         lst_email, 

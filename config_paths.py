@@ -32,7 +32,8 @@ PATHS_CONFIG = {
         "Gross_to_Net":PROCESSED_DATAFLOW_DIR / 'Shared_Information_for_Projects' / 'Gross_to_Net'/'Gross_to_Net.xlsx',
         "NPI":PROCESSED_DATAFLOW_DIR / 'Shared_Information_for_Projects' / 'NPI'/'NPI.xlsx',
         "fx_rate":PROCESSED_DATAFLOW_DIR / 'Shared_Information_for_Projects' / 'FX_Rate'/'FX_Rate.xlsx',
-  
+        "Display Seedings":RAW_DATA_DIR / 'Shared_Information_for_Projects' / 'Display Seedings'/'Display Seeding Consolidation.xlsx'
+
     },
     
     # --- PROCESO ETL: DEMAND ---
@@ -64,8 +65,7 @@ PATHS_CONFIG = {
             "Historic": RAW_DATA_DIR / 'Sales' / 'Historic',
             "Mothly_Update": RAW_DATA_DIR / 'Sales' / 'Mothly_Update',            
             "Historic_Sharepoint": RAW_DATA_DIR / 'Sales' / 'Historic'/'SharePoint',
-            "HistoricalChanges":RAW_DATA_DIR / 'Sales' / 'Historic'/'DataflowvsDatalake.xlsx'
-        },
+            "HistoricalChanges":RAW_DATA_DIR / 'Sales' / 'Historic'/'DataflowvsDatalake.xlsx'        },
         "Processed": {
             "OUTPUT_DIR_PROCESSED_PARQUETS": PROCESSED_DATAFLOW_DIR / 'Sales'            
         }
@@ -134,6 +134,10 @@ PATHS_CONFIG = {
     },
 
     "Campaigns": {
+        "Raw":{
+            "SBD_Campaigns":RAW_DATA_DIR/'Campaigns'/'Campaigns SBD.xlsx'
+        },
+
         "Processed": {
             "OUTPUT_FILE_PROCESSED_EXCEL_CAMPAIGNS": PROCESSED_DATAFLOW_DIR / 'Campaigns'/'Campaigns SBD.xlsx',
             "OUTPUT_FILE_PROCESSED_EXCEL_SOV": PROCESSED_DATAFLOW_DIR / 'Campaigns'/'SOV.xlsx',
@@ -262,7 +266,7 @@ class MasterProductsPaths:
     INPUT_PROCESSED_PROYECTS_FILE: Path = PATHS_CONFIG['Master_Products']['Raw']['Proyects']
     INPUT_PROCESSED_TRADES_DW_FILE:Path=PATHS_CONFIG['Master_Products']['Raw']['Trades_Dewalt']
     INPUT_PROCESSED_TRADES_ST_FILE:Path=PATHS_CONFIG['Master_Products']['Raw']['Trades_Stanley']
-
+    INPUT_PROCESSED_NPI_FILE: Path = PATHS_CONFIG['Shared']['NPI']
     #___________________
     # --- OUTPUTS -------
     #___________________
@@ -315,9 +319,14 @@ class DatamindPaths:
 Datamind_PATHS = DatamindPaths()
 
 class CampaignsPaths:
+    #____________________
+    #--- INPUTS ---------
+    #____________________
+    INPUT_FILE_RAW_EXCEL_CAMPAIGNS:Path=PATHS_CONFIG['Campaigns']['Raw']['SBD_Campaigns']
     #_________________
     #--- OUTPUTS --
     #________________
+     
     OUTPUT_FILE_PROCESSED_EXCEL_CAMPAIGNS: Path = PATHS_CONFIG['Campaigns']['Processed']['OUTPUT_FILE_PROCESSED_EXCEL_CAMPAIGNS']
     OUTPUT_FILE_PROCESSED_EXCEL_SOV: Path = PATHS_CONFIG['Campaigns']['Processed']['OUTPUT_FILE_PROCESSED_EXCEL_SOV']
     OUTPUT_FILE_PROCESSED_EXCEL_ANALYSIS_CAMPAIGNS: Path = PATHS_CONFIG['Campaigns']['Processed']['OUTPUT_FILE_PROCESSED_EXCEL_ANALYSIS_CAMPAIGNS']
@@ -329,6 +338,7 @@ class DisplayPaths:
 #_________________
     #--- OUTPUTS --
     #________________
+    INPUT_RAW_EXCEL_FILE=PATHS_CONFIG['Shared']['Display Seedings']
     OUTPUT_PROCCESED_EXCEL_FILE=PATHS_CONFIG['Display Seedings']['Processed']['OUTPUT_FILE_PROCCESED_EXCEL_DISPLAY']    
 
 Datamind_PATHS=DisplayPaths()

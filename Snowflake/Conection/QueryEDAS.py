@@ -1,13 +1,27 @@
 """
-Módulo de orquestación para la extracción de datos de Demanda desde Snowflake.
-Utiliza los componentes de conexión (Conection) para realizar consultas 
-al Data Warehouse y obtener el histórico de Forecast actualizado.
+EXTRACCIÓN DE DATOS EDAS
+-----------------------
+Extrae datos de ventas, productos y retailers desde Snowflake para las
+combinaciones de parent_customer y country incluidas en el SQL.
+
+FLUJO DE TRABAJO:
+1. Conecta con PROD_MARTS.EDAS_POS mediante SSO.
+2. Consulta VW_BRZ_EDAS_POS desde el inicio del mes anterior, sin límite superior.
+3. Aplica clean_sku a la columna SKU.
+4. Guarda los resultados en el archivo Parquet configurado.
+5. Elimina sbd_fiscal_year y sbd_fiscal_month del DataFrame en memoria.
+
+NOTAS:
+El filtro temporal utiliza sbd_fiscal_week_end_date, no el mes fiscal.
+El Parquet conserva sbd_fiscal_year y sbd_fiscal_month porque se exporta
+antes de eliminar esas columnas.
+La transformación de SKU depende de la función externa clean_sku.
 """
 
 import snowflake.connector
 
 from .Conection import conectar_snowflake_sso, query
-from Fill_Rate.Process_ETL.Process_Files import group_parquet,clean_sku
+from Sales.Process_ETL.Process_Files import clean_sku
     
 
 def main():
@@ -24,14 +38,14 @@ def main():
     edas_update_output_file = DatamindPaths.INPUT_RAW_EDAS_FILE
     
     print("-" * 55)
-    print("---  INICIANDO PROCESO: EDAS DATA EXTRACTION ---")
+    print(">>> INICIANDO PROCESO: EDAS DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_MARTS",Schema="EDAS_POS")
     sql="""
         SELECT
             sbd_fiscal_week_end_date AS "Date",
             TO_VARCHAR(sbd_fiscal_year) || '-' || TO_VARCHAR(sbd_fiscal_month) AS "Year-Month",
-            TO_VARCHAR(sbd_fiscal_year) || '-' || TO_VARCHAR(sbd_fiscal_week) AS "Year-Week",
+            TO_VARCHAR(sbd_fiscal_year) ||  TO_VARCHAR(sbd_fiscal_week) AS "Year-Week",
             
             sbd_fiscal_year,
             sbd_fiscal_month,
@@ -64,7 +78,7 @@ def main():
                             'gw yichang-peru',
                             'easy-colombia'
                             )
-            
+             AND DATE_TRUNC('MONTH', sbd_fiscal_week_end_date) >=  DATEADD('MONTH', -1, DATE_TRUNC('MONTH', CURRENT_DATE()))
 
         """
 
@@ -81,7 +95,7 @@ def main():
     df_queryEDAS.to_parquet(edas_update_output_file,index=False)
     df_queryEDAS = df_queryEDAS.drop(columns=['sbd_fiscal_year', 'sbd_fiscal_month'], errors='ignore')
 
-    print("--- PROCESO FINALIZADO:  EDAS DATA EXTRACTION ---")
+    print(">>> PROCESO FINALIZADO:  EDAS DATA EXTRACTION >>>")
 
 
 if __name__ == "__main__":

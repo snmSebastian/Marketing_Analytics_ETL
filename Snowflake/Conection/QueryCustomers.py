@@ -31,11 +31,29 @@ import pandas as pd
 from .Conection import conectar_snowflake_sso, query
 
 def notation_classification_customers_datalake(df_customers, df_notation):
-    # 1. Crear una copia para evitar SettingWithCopyWarning y no mutar originales
+    """
+    Clasifica los clientes mediante las equivalencias de df_notation.
+
+    Parámetros:
+        df_customers: DataFrame con SubCanalopc1, Canalopc1, SubCanalopc2
+            y Canalopc2. También normaliza fk_Sold-To Customer Code si existe.
+        df_notation: DataFrame con SOLDTO_DIST_TYPE_DESC_HMZ,
+            SOLDTO_DIST_CHNL_DESC_HMZ y Final, que contiene la clasificación.
+
+    Retorno:
+        Copia de df_customers con las claves normalizadas, fk_key1, fk_key2
+        y fk_Dist_Channel. Asigna NOTFOUND cuando no obtiene un valor no nulo.
+
+    Notas:
+        Prioriza las dos claves compuestas y después las búsquedas individuales
+        en el orden indicado por la cadena de fillna. No modifica los originales.
+        Las columnas obligatorias ausentes generan KeyError.
+    """
+    # Crear una copia para evitar SettingWithCopyWarning y no mutar originales
     df_c = df_customers.copy()
     df_n = df_notation.copy()
 
-    # 2. Pre-procesar el catálogo de referencia (df_notation)
+    # Pre-procesar el catálogo de referencia (df_notation)
     # Evitamos múltiples llamadas a str; creamos una función auxiliar si es necesario
     def clean_str_series(series):
         return series.fillna("-").astype(str).str.upper().str.replace(r'\s+', '', regex=True)
@@ -50,7 +68,7 @@ def notation_classification_customers_datalake(df_customers, df_notation):
     mapping_opc1 = dict(zip(df_n['fk_key'], df_n['Final']))
     mapping_opc2 = dict(zip(df_n['SOLDTO_DIST_TYPE_DESC_HMZ'], df_n['Final']))
     mapping_opc3 = dict(zip(df_n['SOLDTO_DIST_CHNL_DESC_HMZ'],df_n['Final']))    
-    # 3. Pre-procesar llaves en el dataframe principal
+    #  Pre-procesar llaves en el dataframe principal
     cols_to_clean = ['SubCanalopc1', 'Canalopc1', 'SubCanalopc2', 'Canalopc2', 'fk_Sold-To Customer Code']
     for col in cols_to_clean:
         if col in df_c.columns:
@@ -60,7 +78,7 @@ def notation_classification_customers_datalake(df_customers, df_notation):
     df_c['fk_key1'] = df_c['SubCanalopc1'] + '-' + df_c['Canalopc1']
     df_c['fk_key2'] = df_c['SubCanalopc2'] + '-' + df_c['Canalopc2']
 
-    # 4. Lógica de asignación optimizada
+    # Lógica de asignación optimizada
     # Intentamos encontrar match en orden de prioridad: key1, key2, y luego individuales
     # Usamos .map() que es extremadamente eficiente en Pandas
     df_c['fk_Dist_Channel'] =(
@@ -106,7 +124,7 @@ def main():
     df_notation_subchannel_datalake_w_error=pd.read_excel(Notation_subchannel_datalake_w_error, dtype=str, engine='openpyxl',sheet_name='List_SubChannel_w_error')
         
     print("-" * 55)
-    print("--- INICIANDO PROCESO: CUSTOMERS DATA EXTRACTION ---")
+    print(">>> INICIANDO PROCESO: CUSTOMERS DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_MARTS",Schema="LAGBI")
     sql="""
@@ -130,14 +148,14 @@ def main():
 
     FROM PROD_MARTS.LAGBI.VW_BRZ_SALES_BILLING_LAGBI  
         """
-#AND FMTH_ID = TO_CHAR(ADD_MONTHS(CURRENT_DATE(), -1), 'YYYYMM')
+    #AND FMTH_ID = TO_CHAR(ADD_MONTHS(CURRENT_DATE(), -1), 'YYYYMM')
     df_queryCustomers=query(conexion,sql)
     df_queryCustomers.drop_duplicates(['fk_Sold-To Customer Code','fk_Country'],inplace=True)
     df_queryCustomers=notation_classification_customers_datalake(df_queryCustomers,df_notation_subchannel_datalake_w_error)
     df_queryCustomers.to_excel(query_customers_file,index=False)
     
     #print(df_queryDemand.head())
-    print("--- PROCESO FINALIZADO: QUERY CUSTOMERS DATA EXTRACTION ---")
+    print(">>> PROCESO FINALIZADO: QUERY CUSTOMERS DATA EXTRACTION ")
 
 
 if __name__ == "__main__":

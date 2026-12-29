@@ -1,21 +1,14 @@
 """
-ETL DE DEMANDA: Motor de Procesamiento y Carga (Full Load).
+Procesa datos de Demanda y escribe archivos Parquet agrupados por período.
 
-Este módulo es el responsable de transformar la data cruda de Snowflake en un dataset 
-listo para análisis regional. Orquesta el enriquecimiento de datos, cálculos financieros 
-y la limpieza de archivos para garantizar una carga fresca y precisa.
+Lee QueryDemand.parquet y referencias de países, productos, GPP, Gross-to-Net
+y NPI. Enriquece los datos, calcula NSV y métricas NPI, y aplica el formato final.
 
-¿Qué hace este pipeline?
- 1. EXTRACCIÓN Y CRUCE: Consolida la data de Snowflake con maestros externos (Países, GPP, SKU Name).
- 2. CÁLCULO FINANCIERO: Ejecuta la conversión de GSV a NSV y calcula las ventas incrementales de NPI.
- 3. ESTANDARIZACIÓN: Limpia formatos (string/float) y genera llaves de auditoría (fk_YearRegionSku).
- 4. CONTROL DE CALIDAD: Compara la cantidad de registros iniciales vs. finales para asegurar 
-    que no se perdió información en el camino.
- 5. ACTUALIZACIÓN: Limpia el histórico previo y guarda el resultado particionado en formato Parquet.
+Compara la cantidad de filas antes y después del procesamiento. Las diferencias
+se imprimen, pero no impiden la escritura.
 
-Componentes:
- - Utiliza funciones core de 'Fill_Rate' para la gestión de archivos.
- - Aplica lógica específica de 'Demand' para transformaciones de negocio.
+La eliminación previa de Parquet está desactivada. Los archivos generados
+pueden sobrescribir períodos coincidentes; los demás archivos permanecen.
 """
 
 # Librerias
@@ -24,9 +17,11 @@ import glob
 import os
 import sys
 # La importación debe ser relativa al paquete actual.
-from Fill_Rate.Process_ETL.Process_Files import  group_parquet,format_columns
 from Demand.Process_ETL.Process_Files import *
-from Sales.Process_ETL.Process_Files import assign_fk_YearRegionSku,assign_NSV_NPI_w_Combo
+from Sales.Process_ETL.Process_Files import( assign_fk_YearRegionSku,assign_NSV_NPI_w_Combo,
+                                            group_parquet,format_columns,assign_nsv,assign_NPI_New_Carryover,
+                                            assign_fk_YearRegionSku, group_parquet,format_columns)
+
 
 
 def main():

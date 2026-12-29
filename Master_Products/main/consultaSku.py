@@ -43,8 +43,8 @@ import os
 import pandas as pd
 from typing import List, Union
 
-from Fill_Rate.Process_ETL.Process_Files import asign_country_code, read_files,clean_sku
-from Master_Products.column_processing import *
+from Sales.Process_ETL.Process_Files import  clean_sku
+from Master_Products.Process_ETL.column_processing import *
 
 def main():
     """	

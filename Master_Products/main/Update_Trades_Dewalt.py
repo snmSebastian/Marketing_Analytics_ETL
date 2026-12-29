@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
+from Sales.Process_ETL.Process_Files import clean_sku
 
 def consolidate_files(df_1,df_2,lst_columns_extract):
     

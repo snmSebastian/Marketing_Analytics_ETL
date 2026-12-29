@@ -1,6 +1,25 @@
+"""
+Consolida las hojas del archivo Display Seeding y genera un Excel procesado.
+
+Selecciona indicadores y valores mensuales, deriva 'SBU' del nombre del
+indicador y transforma los meses en filas con columnas 'Month' y 'Value'.
+"""
+
 import pandas as pd
 
 def consolidated_files_xlsx(path_Display):
+    """
+    Consolida ocho hojas de Excel y selecciona indicadores y columnas mensuales.
+
+    Args:
+        path_Display (str): Ruta del archivo con las hojas 'BRA', 'ARG',
+            'CHL', 'PER', 'MEX', 'COL', 'CCA' y 'ECU'.
+            La segunda fila de cada hoja se utiliza como encabezado.
+
+    Returns:
+        pd.DataFrame: Datos concatenados con las columnas de lst_col,
+            conservando los índices de las hojas de origen.
+    """
     df_bra=pd.read_excel(path_Display,sheet_name='BRA',header=1)
     df_arg=pd.read_excel(path_Display,sheet_name='ARG',header=1)
     df_chl=pd.read_excel(path_Display,sheet_name='CHL',header=1)
@@ -19,6 +38,17 @@ def consolidated_files_xlsx(path_Display):
 
 
 def unpivot(df):
+    """
+    Transforma las columnas no identificadoras en filas de 'Month' y 'Value'.
+
+    Args:
+        df (pd.DataFrame): Datos con las columnas identificadoras de lst_col.
+            En el flujo del módulo, las columnas restantes son los meses.
+
+    Returns:
+        pd.DataFrame: Datos en formato largo, con los identificadores
+            repetidos para cada columna transformada. No modifica el original.
+    """
     lst_col = ['Market', 'SBU','Key Focus Areas', 'Key Performance Indicator (KPI)', 'Brand', 'Scenario']
     
     df = pd.melt(
@@ -32,8 +62,20 @@ def unpivot(df):
 
 
 def  main():
+    """
+    Consolida el archivo de entrada, deriva 'SBU' y exporta los meses como filas.
+
+    Returns:
+        None: Escribe un Excel sin índice en la ruta de DisplayPaths
+            e imprime mensajes de avance y una muestra de los datos.
+
+    Notes:
+        La entrada utiliza una ruta fija. La salida puede sobrescribirse
+        y los errores de lectura, transformación o escritura se propagan.
+    """
     from config_paths import DisplayPaths
-    path_Display=r'C:\Users\SSN0609\OneDrive - Stanley Black & Decker\Shared Information\Display Seedings\Display Seeding Consolidation.xlsx'
+    #path_Display=r'C:\Users\SSN0609\OneDrive - Stanley Black & Decker\Shared Information\Display Seedings\Display Seeding Consolidation.xlsx'
+    path_Display=DisplayPaths.INPUT_RAW_EXCEL_FILE
     path_output_display=DisplayPaths.OUTPUT_PROCCESED_EXCEL_FILE
 
     df_raw=consolidated_files_xlsx(path_Display)

@@ -1,30 +1,21 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
 """
+
 
 #==================
 #--- LIBRERIAS
@@ -53,10 +44,10 @@ def main():
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -80,26 +71,12 @@ def main():
     # Corresponde a Master_Products/Update_md_products.py
     
     modulo_products = 'Master_Products.Update_md_products' 
-    #modulo_sku_review='Master_Products.Generate_sku_review'
-    #modulo_hts='Master_Products.Update_File_HTS'
-    #modulo_pwt='Master_Products.Update_File_PWT'
-    #modulo_customers='Master_Customers.Update'
-    #modulo_demand='Demand.Process_ETL.Update'
-    #modulo_fill_rate='Fill_Rate.Process_ETL.Update'
-    #modulo_sales='Sales.Process_ETL.Update'
-
+  
     # Diccionario de módulos a ejecutar: {nombre_amigable: nombre_del_modulo}
     MODULOS_ETL = {
-        #"Demand Update": modulo_demand,
-        #"Fill Rate Update": modulo_fill_rate,
-        #"Sales Update": modulo_sales,
-        #"Master Customers Update": modulo_customers,
-
+  
         "Master Products Update": modulo_products,
-        #"HTS Update": modulo_hts,
-        #"PWT Update": modulo_pwt,
-        #"SKU Review Generation": modulo_sku_review
-
+  
     }
     
     # ===============================
@@ -124,7 +101,7 @@ def main():
     # ===================================================
     SUBJECTS_ETL = [
         "Archivo MD PRODUCTS ACTUALIZADO",  # Éxito (lst_subject[0])
-        "🚨 ERROR CRÍTICO: Fallo en ETL - Archivo MD PRODUCTS NO ACTUALIZADO" # Fallo (lst_subject[1])
+        "Archivo MD PRODUCTS NO ACTUALIZADO" # Fallo (lst_subject[1])
     ]
     # Definición de Body (Plantillas HTML COMPLETAS)
         # lst_body[0]: Body de Éxito
@@ -132,9 +109,8 @@ def main():
     BODY_TEMPLATE_EXITO = f"""
     <html>
     <body>
-        <h2 style="color: green;">✅ Archivo Md Products Actualizado</h2>
         <p>Hola,</p>
-        <p> El archivo de <b>MD PRODUCTS</b> ha sido actualizado con la información más reciente: new sku revisados, informacion de hts y informacion de pwt.</p>
+        <p> El archivo de <b>MD PRODUCTS</b> ha sido actualizado con la información más reciente</p>
         
         <hr style="border: 1px solid #ccc;">
 
@@ -161,15 +137,10 @@ def main():
     BODY_TEMPLATE_FALLO = f"""
     <html>
     <body>
-        <h2 style="color: red;">🚨 ¡ALERTA! Fallos en la Orquestación ETL - MD PRODUCTS</h2>
-        <p>Estimado equipo,</p>
+        <p>Hola equipo, buen día</p>
         <p>El proceso de actualización ETL falló. Se detectaron errores
         <p>Por esta razón, el archivo <b>Master_products.xlsx</b> <b>NO se ha actualizado</b> o podría contener información incompleta/errónea.</p>
         
-        <p>Se requiere revisión inmediata de la orquestación. Por favor, <b>abstenerse de usar el archivo </b> hasta nuevo aviso.</p>
-        
-        <p><b>Detalle de Módulos con Error:</b></p>
-        {{detalle_errores}}
         
         <p>Saludos.</p>
 

@@ -18,7 +18,7 @@ huérfanos, garantizando que cada producto tenga marca, familia y categoría cla
  5. FILTRO DE CALIDAD: Genera la tabla de revisión para que el analista valide solo lo nuevo, 
     minimizando el error humano.
 
-💡 CONSEJO DE SENIOR:
+NOTA:
 Este módulo es una LIBRERÍA CORE. Cualquier cambio en las reglas de clasificación (como el 
 diccionario de 'Cordless' o las funciones de 'Regex') impactará retroactivamente a miles 
 de productos en todo el ecosistema. Si vas a meterle mano a la lógica, haz un backup de 
@@ -35,11 +35,14 @@ import numpy as np
 import glob
 import os
 
-
-import pandas as pd
 from typing import List, Union
 
-from Fill_Rate.Process_ETL.Process_Files import asign_country_code, read_files
+
+
+
+#====================================================
+#--- IDENTIFICACIÓN DE PRODUCTOS NUEVOS
+#====================================================
 
 def obtain_new_products(df_fill_rate, df_sales, df_demand, df_new_products, df_master_products):
     """
@@ -103,6 +106,11 @@ def obtain_new_products(df_fill_rate, df_sales, df_demand, df_new_products, df_m
     
     return df_new
 
+
+#====================================================
+#--- BÚSQUEDA DE SKU BASE
+#====================================================
+
 def assign_sku_base(sku_completo, skus_base_set):
     """
     Busca el SKU base probando prefijos decrecientes del SKU completo (desde la longitud total hasta una longitud mínima
@@ -129,6 +137,11 @@ def assign_sku_base(sku_completo, skus_base_set):
                 
     # Si el bucle termina, no se encontró ningún prefijo que sea un SKU base
     return "-"
+
+
+#====================================================
+#--- ENRIQUECIMIENTO MEDIANTE CLAVES
+#====================================================
 
 def assign_info_by_key(
     df_target: pd.DataFrame, 
@@ -212,6 +225,11 @@ def assign_info_by_key(
     # ---------------- 4. Retornar el resultado ----------------
     return df_merged # Ya tiene el índice original, no necesita reset_index()
 
+
+#====================================================
+#--- ASIGNACIÓN Y VALIDACIÓN DE GPP
+#====================================================
+
 def assign_gpp_by_portafolio(portafolio, lst_portafolio,df_gpp):
     """
     Asigna el código GPP a un SKU que no tiene SKU Base, buscando una coincidencia por prefijo en la descripción del Portafolio
@@ -273,6 +291,11 @@ def verify_gpp(gpp, lst_gpp):
         return gpp_a_buscar
     else:
         return "-"
+
+
+#====================================================
+#--- CLASIFICACIÓN DE ENERGÍA Y ATRIBUTOS
+#====================================================
 
 def corded_or_cordless_or_gas(sku,description,category_description,portfolio_description,corded_or_cordless):
     """ 
@@ -424,6 +447,11 @@ def assign_bare(sku,quantity_batteries,corded_or_cordless):
             return 'Bare + Batteries'
         else:
             return '-'
+
+
+#====================================================
+#--- ASIGNACIÓN DE SUBMARCA
+#====================================================
         
 def assign_sub_brand(sku, description, brand):
     """
@@ -444,6 +472,10 @@ def assign_sub_brand(sku, description, brand):
     else:
         return "-"  # Retorna la marca original si no se encuentra una sub-marca específica
 
+
+#====================================================
+#--- REVISIÓN DE CLASIFICACIONES DEL MAESTRO
+#====================================================
 
 def review_sku_base_with_diferent_category(df_master_products,lst_colums_gpp):
 
@@ -474,6 +506,11 @@ def review_sku_base_with_diferent_category(df_master_products,lst_colums_gpp):
     # tomo las columnas que debemos revisar
     df_resultado=df_resultado[lst_colums_gpp]  
     return df_resultado 
+
+
+#====================================================
+#--- ASIGNACIÓN DE PROYECTOS Y LÍNEAS DE PRODUCTO
+#====================================================
 
 def assign_proyects(df_master, df_proyects, df_dewaltXR, df_dw_ind,df_dw_pyp,df_powerconnect):
     """
@@ -545,6 +582,11 @@ def assign_proyects(df_master, df_proyects, df_dewaltXR, df_dw_ind,df_dw_pyp,df_
     df_master.loc[mask_bdk, 'B+D Power Connect 20V'] = 'B+D Power Connect 20V'
     return df_master
 
+
+#====================================================
+#--- CLASIFICACIONES ESPECÍFICAS DE STANLEY
+#====================================================
+
 def assing_st_top_categories(df):
     # Definimos las listas de categorías para que el código sea más limpio
     sbu_validos = ['HMT', 'STR']
@@ -560,6 +602,299 @@ def assing_st_top_categories(df):
     )
     return df
 
+
+def assign_st_attachment(df,df_attachment):
+    # Definimos las listas de categorías para que el código sea más limpio
+    df_attachment['key_attachment']=df_attachment['SBU']+'-stanley-'+ df_attachment['SKU BASE']
+                                                  
+
+    df['key_attachment']=df[ 'GPP SBU']+'-'+df['Brand']+'-'+df['SKU Base']
+
+    df_attachment['key_attachment']=df_attachment['key_attachment'].str.lower().str.strip()
+    df['key_attachment']=df['key_attachment'].str.lower().str.strip()
+    df=pd.merge(
+        df,
+        df_attachment[['key_attachment','ST Grinders Attachment']],
+        on='key_attachment',
+        how='left'
+    )
+    df=df.rename(columns={'ST Grinders Attachment_y':'ST Grinders Attachment'})
+    df=df.drop(columns=['key_attachment','ST Grinders Attachment_x'])
+    
+    return df    
+
+
+
+# mapa de estandarización de marcas 
+BRAND_STANDARD_MAP = {
+    "Black + Decker": ["BLACK + DECKER","BLACK+DECKER","B+D", "BLACK&DECKER", "BLACKANDDECKER", "BLACK+DECKER®", "BLACK + DECKER","BLACK+DECKER"],
+    "DEWALT": ["DEWALT®", "DWLT", "DEWALT","DEWALTPOWERS", "DWLTPOWERS", "DEWALTPOWER"],
+    "STANLEY": ["STANLEY®", "STANLEYTOOLS", "STANLEY"],
+    "CRAFTSMAN": ["CRAFTSMAN", "CRAFTSMN","CRAFTMAN", "CRAFTSMAN®"],
+    "PORTER CABLE": ["PORTERCABLE", "PORTER-CABLE", "PCABLE"],
+    "FATMAX": ["FATMAX","FATMAXX", "FAT MAX"],
+    "IRWIN": ["IRWIN", "IRWININDUSTRIAL"],
+    "PROTO": ["PROTO", "PROTOTOOLS","PROTOTOOL","PROTOTOO"],
+    "FACOM": ["FACOM", "FACOMS.A.",'FACOMS','FACON','FACONS'],
+    "BOSTITCH": ["BOSTITCH","BOSTICH","BOSTICH","BOSTICTH", "BOSTITCHSTANLEY"],
+    "IAR EXPERT": ["IAR EXPERT", "IAREXPERT"],
+    "LENOX": ["LENOX", "LENOXTOOLS","LNX"],
+    "GRIDEST": ["GRIDEST", "GRYDEST"],
+    "TROY-BILT": ["TROYBILT", "TROY-BILT"],
+    "YARD MACHINES": ["YARDMACHINES", "YARDMACH"],
+    "OTHER": ["OTHERS", "OTHERBRAND", "OTRA","OTH", "OTHER","GENUINEFACTORYPART", "GENUINEFACTORY", "GFPARTS"],
+    "SAT (SSS)": ["SAT", "SSS", "SATSSS"],
+    "CUB CADET": ["CUB CADET", "CUBCADET"],
+    "DELTA": ["DELTA", "DELTAPOWER"],
+    "BIESEMEYER": ["BIESEMEYER"],
+    "TRIMMER PLUS": ["TRIMMERPLUS", "TRIMMER+"],
+    "SIDCHROME": ["SIDCHROME", "SIDCHROMETOOLS", "SIDCHROME"]
+}
+
+def create_inverse_brand_map(standard_map):
+    """"
+    Genera un diccionario de mapeo inverso y normalizado a partir de un mapa estándar de marcas. Esto facilita el
+    proceso de estandarización de marcas, permitiendo una búsqueda rápida y vectorizada de las variaciones de marca a su
+    nombre estándar (ej., 'BLACK&DECKER' -> 'BLACK + DECKER').
+    
+    Args: standard_map (dict): Diccionario de marcas estándar con listas de variaciones
+
+    Returns: dict: Diccionario con variaciones normalizadas (clave) y marcas estándar (valor).
+    """
+    inverse_map = {}
+    for standard_brand, variations in standard_map.items():
+        # Normaliza la clave estándar (la marca final)
+        standard_key_normalized = standard_brand.replace(' ', '').upper()
+        
+        # Llena el diccionario inverso
+        for variation in variations:
+            variation_normalized = variation.replace(' ', '').upper()
+            inverse_map[variation_normalized] = standard_key_normalized
+    return inverse_map
+
+
+def assign_seed_type(df):
+    # Definir condiciones
+    conditions = [
+        (df['Corded / Cordless'] == 'Cordless') & (df['GPP Division Code'] == '49'),
+        (df['Corded / Cordless'] == 'Cordless') & (df['GPP Division Code'] != '49')
+    ]
+    
+    # Definir resultados
+    choices = [
+        'Sold Separately & Giveaway', 
+        'Sold with Tool'
+    ]
+    
+    # Aplicar lógica (el 'default' es para cuando no cumple ninguna)
+    df['Seed Type'] = np.select(conditions, choices, default='Other')
+    
+    return df
+
+def assing_brand(df_final_update,df_brand):
+        # Crear el mapa inverso 
+        brand_map_inverse = create_inverse_brand_map(BRAND_STANDARD_MAP)
+        print('create inverse brand map')
+        #  Normalizar y mapear Brand (vectorizado y rápido)
+        df_final_update['Brand_Normalized'] = df_final_update['Brand'].str.upper().str.strip().str.replace(' ', '')
+        df_final_update['Brand'] = df_final_update['Brand_Normalized'].map(brand_map_inverse).fillna(df_final_update['Brand'])
+        df_final_update = df_final_update.drop(columns=['Brand_Normalized'])
+
+        # ASIGNACION DE BRAND GROUP (actualiza df_brand)
+        # Usamos merge en lugar de update porque 'Brand' tiene duplicados en df_final
+        if 'Brand Group' in df_final_update.columns:
+            df_final_update = df_final_update.drop(columns=['Brand Group'])
+
+        df_final_update['Brand']=df_final_update['Brand'].str.upper().str.strip().str.replace(' ', '')
+        df_brand['Brand'] = df_brand['Brand'].str.upper().str.strip().str.replace(' ', '')
+        df_final_update = pd.merge(df_final_update, df_brand[['Brand', 'Brand Group']].drop_duplicates('Brand'), on='Brand', how='left')
+        df_final_update['Brand'] = df_final_update['Brand'].replace({'BLACK+DECKER':'BLACK + DECKER',
+                                                       'CUBCADET':'CUB CADET',
+                                                       'PORTERCABLE':'PORTER CABLE',
+                                                       'IAREXPERT':'IAR EXPERT',
+                                                       'YARDMACHINES':'YARD MACHINES',
+                                                       'GENUINEFACTORYPARTS':'GENUINE FACTORY PARTS',
+                                                       'SAT(SSS)':'SAT (SSS)',
+                                                       'TRIMMERPLUS':'TRIMMER PLUS',
+                                                       'MACTOOLS':'MAC TOOLS'})
+        print('update master brand')
+        #  Columna calculada
+        df_final_update['Brand + SBU'] = df_final_update['Brand'] + '-' + df_final_update['SBU Type']
+        print('brand+sbu')
+        #  Asigno sub-brand
+        df_final_update['Sub-Brand'] = df_final_update.apply(
+        lambda row: assign_sub_brand(row['SKU'], row['SKU Description'], row['Brand']), axis=1)
+        print('sub brand')   
+
+        return df_final_update 
+
+
+#=============================
+#--- UPDATES
+#=============================
+def fill_missing_columns(df: pd.DataFrame, target_columns: list, fill_value: str = '-') -> pd.DataFrame:
+    """
+    Función utilitaria que asegura que un DataFrame (generalmente el de nuevos registros) contenga todas las columnas de la
+    estructura final esperada. Las columnas faltantes son creadas e inicializadas con un valor por defecto ('-').
+
+    Args:
+        df (pd.DataFrame): DataFrame objetivo.
+        target_columns (list): Lista de columnas deseadas.
+        fill_value (str): Valor para rellenar las nuevas columnas.
+
+    Returns: pd.DataFrame: DataFrame con las columnas completadas y ordenadas.
+    """
+    cols_to_create = [col for col in target_columns if col not in df.columns]
+    if cols_to_create:
+        for col in cols_to_create:
+             df[col] = fill_value
+    # Asegura que las columnas estén en el orden correcto
+    return df[target_columns]
+
+def update_master_products(path_md_product, path_sku_review, lst_col_md_product, lst_colums_by_refresh, col_key='SKU'):
+    """
+    Implementa la lógica de Upsert (Update/Insert) en el Maestro de Productos. Filtra el archivo de revisión por SKUs marcados
+    como 'verified' u 'ok', y luego:
+        1) Actualiza in place los registros existentes con los nuevos datos de clasificación GPP.
+        2) Concatena los registros nuevos, asegurando la estructura de columnas completa.
+    
+    Args:
+        path_md_product (str): Ruta al Maestro de Productos actual.
+        path_sku_review (str): Ruta al archivo de revisión con los SKUs ya clasificados.
+        lst_col_md_product (list): Columnas finales esperadas del Maestro.
+        lst_colums_gpp (list): Columnas de clasificación a actualizar/insertar.
+        col_key (str): Columna clave ('SKU') para el Upsert.
+    Returns: pd.DataFrame: El Maestro de Productos actualizado con registros modificados y nuevos.
+    """
+    
+    # --- LECTURA Y PREPROCESAMIENTO ---
+    df_md_product = pd.read_excel(path_md_product, dtype=str, engine='openpyxl')
+    df_sku_review = pd.read_excel(path_sku_review, dtype=str, engine='openpyxl')
+    
+    df_md_product = df_md_product.drop_duplicates(subset=['SKU'])
+    df_sku_review = df_sku_review.drop_duplicates(subset=['SKU'])
     
 
+    df_sku_review['check_sku'] = df_sku_review['check_sku'].str.lower().str.strip().str.replace(' ', '')
+    df_updates = df_sku_review[
+        (df_sku_review['check_sku'] == 'verified') | (df_sku_review['check_sku'] == 'ok')
+    ].copy() 
+    
+    # --- ACTUALIZACIÓN VECTORIZADA DE PRODUCTOS EXISTENTES ---
+    
+    # Preparar el Maestro (df_md_product)
+    df_master_updated = df_md_product.set_index(col_key).copy()
+    
+    # Preparar los cambios
+    sku_existing_mask = df_updates[col_key].isin(df_master_updated.index)
+    df_updates_existing = df_updates[sku_existing_mask].set_index(col_key)
+    
+    # 3. Aplicar actualización (solo columnas por actualizar)
+    df_master_updated.update(df_updates_existing[lst_colums_by_refresh])
+    df_master_updated = df_master_updated.reset_index()
 
+    # --- INCORPORACIÓN DE PRODUCTOS NUEVOS ---
+    df_new_products = df_updates[~sku_existing_mask].copy()
+
+    # Gestionar columnas faltantes 
+    df_new_products = fill_missing_columns(df_new_products, lst_col_md_product)
+    
+    # --- CONSOLIDACIÓN ---
+    df_master_products_final = pd.concat([df_master_updated, df_new_products], 
+                                         ignore_index=True)
+    df_master_products_final.drop_duplicates(subset=['SKU'], inplace=True)
+    # Aseguro de que el DataFrame final solo tenga las columnas correctas
+    return df_master_products_final[lst_col_md_product]
+
+
+def update_master_data(df_final: pd.DataFrame, df_source: pd.DataFrame, join_key: str, update_columns: list) -> pd.DataFrame:
+    """
+    Función utilitaria genérica que realiza una actualización basada en el índice (df.update()).
+    Utiliza una columna clave (join_key) para alinear df_final con df_source y sobrescribe los valores de las
+    update_columns en el destino con los valores del origen.
+    
+    Args:
+        df_final (pd.DataFrame): El DataFrame que recibirá la actualización.
+        df_source (pd.DataFrame): El DataFrame fuente con los datos a usar.
+        join_key (str): Columna clave para indexar la actualización.
+        update_columns (list): Lista de columnas a actualizar.
+
+        
+
+    Returns: pd.DataFrame: El DataFrame destino con los valores actualizados.
+    """
+    # Solo seleccionamos las columnas necesarias del DF de origen
+    # 1. Limpiar duplicados en la fuente para asegurar mapeo 1 a 1
+    df_src_clean = df_source.drop_duplicates(subset=[join_key])
+
+    
+    df_source_update = df_src_clean[[join_key] + update_columns].set_index(join_key)
+    
+    df_final_temp = df_final.set_index(join_key).copy()
+    df_final_temp.update(df_source_update)
+    
+    return df_final_temp.reset_index()
+
+
+
+def update_file_hts(md_product,lst_columns_hts,df_hts):
+    """
+    Filtra el Maestro de Productos por la SBU 'HMT' y realiza una validación de calidad sobre las columnas HTS. Clasifica
+    cada SKU en base a dos reglas:
+        1) Si es un 'New sku' (no está en el archivo HTS de referencia).
+        2) Si es un 'SKU Existente' pero le faltan datos en campos HTS clave (valores que solo contienen el separador '-' después del concatenado).
+    Args:
+        md_product (pd.DataFrame): El DataFrame del Maestro de Productos principal.
+        lst_columns_hts (list): Lista de columnas HTS y de clasificación necesarias.
+        df_hts (pd.DataFrame): El DataFrame de referencia de HTS (archivo de trabajo).
+    Returns: pd.DataFrame: DataFrame listo para exportar que contiene solo los SKUs HMT con la columna 'check_sku'
+             actualizada para indicar si es un SKU nuevo o si requiere revisión de datos faltantes.
+    """
+    # Filtro de md_products aquellos sku de hts y las columnas que necesito
+    df_filter_hts=md_product[(md_product['GPP SBU']=='HMT' )|
+                             (md_product['GPP SBU']=='STR' ) ][lst_columns_hts].copy()
+    # determino una lst que indica si el sku del md esta en el archivo de hts
+    mask_sku_md=df_filter_hts['SKU'].isin(df_hts['SKU'])
+    # asigno si el sku es nuevo o no
+    df_filter_hts['source_sku']=np.where(
+                                mask_sku_md, 
+                                'SKU Ya Existente', 
+                                'Nueva Existencia'
+                             )
+  
+    # ordeno dataframe de salida
+    df_filter_hts=df_filter_hts.sort_values(by=['source_sku','SKU','SKU Base'])
+    df_filter_hts=df_filter_hts[lst_columns_hts+['source_sku']]
+    df_filter_hts=df_filter_hts.fillna('-')
+    return df_filter_hts
+
+
+
+def update_file_pwt(md_product,lst_columns_pwt,df_pwt):
+    """
+    Filtra el Maestro de Productos por la SBU 'PWT' y realiza una validación de calidad sobre sus columnas de clasificación
+    (Group 1, Group 2). Clasifica cada SKU en base a dos estados:
+        1) 'New sku' (no existe en el archivo PWT de referencia).
+        2) 'SKU Existente - Revisión' (existe, pero sus campos clave Group 1 y/o Group 2 contienen datos faltantes o por defecto,
+           indicados por el separador '-').
+
+    Args:
+        md_product (pd.DataFrame): El DataFrame del Maestro de Productos principal.
+        lst_columns_pwt (list): Lista de columnas PWT y de clasificación necesarias.
+        df_pwt (pd.DataFrame): El DataFrame de referencia de PWT (archivo de trabajo).
+
+    Returns: pd.DataFrame: DataFrame listo para exportar que contiene solo los SKUs PWT, incluyendo la columna 'check_sku' con el estado de
+             verificación y la necesidad de revisión.
+    """
+    df_filter_pwt=md_product[((md_product['GPP SBU']=='PWT') | (md_product['GPP SBU']=='FAS')| (md_product['GPP SBU']=='ANF')|(md_product['GPP SBU']=='HHD')|(md_product['GPP SBU']=='MED')) &
+                             (md_product['Brand'].str.upper()=='DEWALT')][lst_columns_pwt].copy()
+    mask_sku_md=df_filter_pwt['SKU'].isin(df_pwt['SKU'])
+    df_filter_pwt['source_sku']=np.where(
+                                mask_sku_md, 
+                                'SKU Ya Existente', 
+                                'Nueva Existencia'
+                             )
+    df_filter_pwt=df_filter_pwt.sort_values(by=['source_sku','SKU','SKU Base'])
+    df_filter_pwt=df_filter_pwt[lst_columns_pwt+['source_sku']]
+    df_filter_pwt=df_filter_pwt.fillna('-')
+    return df_filter_pwt

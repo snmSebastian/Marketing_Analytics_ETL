@@ -34,9 +34,9 @@ import sys
 from datetime import datetime
 
 from pathlib import Path
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
-from Master_Products.Update_md_products import create_inverse_brand_map,BRAND_STANDARD_MAP
-from Datamind.Process_Files import *
+from Sales.Process_ETL.Process_Files import clean_sku
+from Master_Products.Process_ETL.column_processing import create_inverse_brand_map,BRAND_STANDARD_MAP
+from Datamind.Process_ETL.Process_Files import *
 
 
 def  main():
@@ -63,17 +63,17 @@ def  main():
     Su diseño permite escalar a nuevos países o retailers simplemente conectando 
     módulos de transformación antes de la fase de consolidación final.
     """
-    from config_paths import Datamind_PATHS
-    path_arg = Datamind_PATHS.INPUT_RAW_ARGENTINA_FILE
-    path_mx = Datamind_PATHS.INPUT_RAW_MEXICO_FILE
-    path_ch = Datamind_PATHS.INPUT_RAW_CHILE_FILE
-    path_coppel = Datamind_PATHS.INPUT_RAW_COPPEL_FILE
-    path_edas=Datamind_PATHS.INPUT_RAW_EDAS_FILE
+    from config_paths import DatamindPaths
+    path_arg = DatamindPaths.INPUT_RAW_ARGENTINA_FILE
+    path_mx = DatamindPaths.INPUT_RAW_MEXICO_FILE
+    path_ch = DatamindPaths.INPUT_RAW_CHILE_FILE
+    path_coppel = DatamindPaths.INPUT_RAW_COPPEL_FILE
+    path_edas=DatamindPaths.INPUT_RAW_EDAS_FILE
 
-    path_fx=Datamind_PATHS.INPUT_PROCESSED_FX_RATE_FILE
+    path_fx=DatamindPaths.INPUT_PROCESSED_FX_RATE_FILE
 
-    path_meli_sales=Datamind_PATHS.INPUT_RAW_MELI_SALES_FILE
-    path_meli_sku=Datamind_PATHS.INPUT_RAW_MELI_SKU_FILE
+    path_meli_sales=DatamindPaths.INPUT_RAW_MELI_SALES_FILE
+    path_meli_sku=DatamindPaths.INPUT_RAW_MELI_SKU_FILE
 
     try:
         lst_columns=[
@@ -103,6 +103,8 @@ def  main():
         df_meli_sales_group=group_meli(path_meli_sales)
         df_meli_sales=meli(df_meli_sales_group, path_meli_sku,lst_columns)
         df_meli_sales=clean_sku(df_meli_sales,'SKU')
+        del df_meli_sales_group
+        gc.collect()
         print('>>> Mercado Libre: Datos procesados.')
 
 
@@ -118,7 +120,8 @@ def  main():
         #--- DATAMIND - MERCADO LIBRE -- EDAS
         #======================================
         df_datamind_meli_edas=pd.concat([df_datamind_week[lst_columns],df_meli_sales[lst_columns],df_edas[lst_columns]],ignore_index=True)
-        
+        del df_datamind_week, df_meli_sales, df_edas
+        gc.collect()
         #-- BRAND
         
          # Crear el mapa inverso solo una vez
@@ -138,14 +141,15 @@ def  main():
         #dataframe con el year-month que contiene weeks que seran actualizadas o agregadas
         print('>>> Iniciando proceso de Upsert Incremental...')
         metrics = ['Venta neta', 'Venta bruta', 'Venta costo', 'Unidades vendidas', 'Precio Publico Estimado']
-        df_datamind_meli_historic = read_files_parquets(Datamind_PATHS.OUTPUT_PROCESSED_PARQUETS_DIR, df_datamind_meli_edas,'Datamind_Meli_Sales_',metrics)
-        
+        df_datamind_meli_historic = read_files_parquets(DatamindPaths.OUTPUT_PROCESSED_PARQUETS_DIR, df_datamind_meli_edas,'Datamind_Meli_Sales_',metrics)
         #agrego a los archivos year-month, la actualizacion de las semanas
         df_datamind_meli_edas_update = update_datamind_meli(df_datamind_meli_edas, df_datamind_meli_historic)
+        del df_datamind_meli_edas, df_datamind_meli_historic
+        gc.collect()
         print('>>> Consolidación final completada.')
         
         
-        group_parquet(df_datamind_meli_edas_update, Datamind_PATHS.OUTPUT_PROCESSED_PARQUETS_DIR,name='Datamind_Meli_Sales')
+        group_parquet(df_datamind_meli_edas_update, DatamindPaths.OUTPUT_PROCESSED_PARQUETS_DIR,name='Datamind_Meli_Sales')
 
         #df_sku=df_datamind_meli_edas_update[['Source','Date','Year-Month','Year-Week','Country','Retailer','Brand','SKU']].drop_duplicates('SKU')
         #r = r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\Sebastian\sku_datamind.xlsx"

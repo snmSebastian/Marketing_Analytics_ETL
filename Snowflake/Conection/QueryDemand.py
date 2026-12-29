@@ -1,34 +1,25 @@
 """
-EL RADAR DE DEMANDA: EXTRACCIÓN DE FORECAST GLOBAL
--------------------------------------------------
-Este script es nuestro "ojo en el futuro". Se conecta a Snowflake para traerse la foto 
-oficial del Forecast (Demanda). Sin esta data, estaríamos operando a ciegas, ya que 
-es la base para planear el inventario y entender qué espera vender la región este 
-año y el que viene.
-
-Es el primer paso para que Supply y Finance sepan si estamos alineados con el mercado.
+EXTRACCIÓN DE DEMANDA Y FORECAST
+------------------------------
+Extrae datos de Snowflake para el año actual y los dos siguientes,
+limitados a los grupos de demanda incluidos en el SQL.
 
 FLUJO DE TRABAJO:
-1. Túnel a la Nube: Establece la conexión segura con el esquema de DEMAND en Snowflake 
-   usando el conector core de la librería.
-2. Ventana de Tiempo Inteligente: Ejecuta un query que solo trae lo relevante: desde 
-   el mes actual hasta el cierre del próximo año (evitamos basura histórica pesada).
-3. El Filtro de Seguridad: Aplica una lista estricta de "Demand Groups" (DMD_GRP_KEY) 
-   para asegurar que solo procesamos los clusters autorizados por el negocio.
-4. Persistencia en Parquet: Guarda la extracción en un archivo Parquet ultra-comprimido, 
-   dejando la data lista para que el resto del pipeline la procese sin lag.
+1. Conecta con PROD_MARTS.DEMAND mediante SSO.
+2. Consulta vW_BRZ_DEMAND_HISTORY_FORECAST_TOOLS por año y grupo de demanda.
+3. Aplica clean_sku a la columna Global Material.
+4. Guarda QueryDemand.parquet en la ruta configurada.
 
-💡 NOTA DE SENIOR:
-¡Mucho ojo con la lista de `DMD_GRP_KEY` en el SQL! Si el equipo de planeación crea un 
-nuevo grupo en SAP y no lo agregamos a este "hardcode", esa demanda simplemente 
-no aparecerá en los reportes regionales. Si notas que faltan números de un país 
-específico, revisa primero si su llave está en ese `IN (...)`.
+NOTAS:
+El filtro utiliza FYR_ID y no restringe la extracción desde el mes actual.
+Los grupos ausentes de DMD_GRP_KEY IN (...) quedan fuera del resultado.
+La transformación de Global Material depende de la función externa clean_sku.
 """
 
 import snowflake.connector
 
 from .Conection import conectar_snowflake_sso, query
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
+from Sales.Process_ETL.Process_Files import clean_sku
     
 def main():
     """
@@ -42,7 +33,7 @@ def main():
     from config_paths import DemandPaths
     demand_update_raw_dir = DemandPaths.INPUT_RAW_UPDATE_DIR
     print("-" * 55)
-    print("---  INICIANDO PROCESO: DEMAND DATA EXTRACTION ---")
+    print(">>>  INICIANDO PROCESO: DEMAND DATA EXTRACTION >>>")
     print("-" * 55)
     conexion=conectar_snowflake_sso(Database="PROD_MARTS",Schema="DEMAND")
     sql="""
@@ -82,7 +73,7 @@ def main():
     df_queryDemand=query(conexion,sql)
     df_queryDemand=clean_sku(df_queryDemand,'Global Material')
     df_queryDemand.to_parquet(demand_update_raw_dir / 'QueryDemand.parquet', index=False)
-    print("---  PROCESO FINALIZADO: DEMAND DATA EXTRACTION ---")
+    print(">>>  PROCESO FINALIZADO: DEMAND DATA EXTRACTION >>>")
 
 if __name__ == "__main__":
     main()

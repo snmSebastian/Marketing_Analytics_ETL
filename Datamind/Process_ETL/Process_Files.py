@@ -20,13 +20,14 @@ para el análisis, asegurando la consistencia en marcas y canales de venta.
     para separar y ajustar las ventas de e-commerce y tienda física para The Home Depot
     en México, evitando duplicidades y asegurando la precisión de los datos.
 
-💡 Nota Senior: Este módulo es crucial para la fiabilidad de los reportes de ventas
+💡 Nota : Este módulo es crucial para la fiabilidad de los reportes de ventas
 semanales, ya que unifica la información de múltiples fuentes y aplica reglas de
 negocio específicas antes de la ingesta final.
 """
 
 # Librerias
 import pandas as pd
+import gc
 import numpy as np
 import glob
 import os
@@ -37,8 +38,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from pathlib import Path
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
-from Master_Products.Update_md_products import create_inverse_brand_map,BRAND_STANDARD_MAP
+from Sales.Process_ETL.Process_Files import clean_sku
+from Master_Products.Process_ETL.column_processing import create_inverse_brand_map,BRAND_STANDARD_MAP
 
 
 #=========================
@@ -62,48 +63,53 @@ def consolidate_files(path_arg,path_mx,path_ch):
         pd.DataFrame: DataFrame consolidado con los datos de ventas semanales de los tres países.
     """
 
-    #r""" 
+    r""" 
    #mex
     print('leyendo mexico')
-    r1=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX23.csv'
-    r2=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX24.csv'
-    r3=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX25.csv'
-    r4=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX26.csv'
-    df23=pd.read_csv(r1,dtype=str)
-    df24=pd.read_csv(r2,dtype=str)
-    df25=pd.read_csv(r3,dtype=str)
-    df26=pd.read_csv(r4,dtype=str)
+    r1=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX23.xlsx'
+    r2=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX24.xlsx'
+    r3=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX25.xlsx'
+    r4=r'C:\Users\SSN0609\Downloads\Venta-SemanalMEX26.xlsx'
+    df23=pd.read_excel(r1,dtype="string[pyarrow]")
+    df24=pd.read_excel(r2,dtype="string[pyarrow]")
+    df25=pd.read_excel(r3,dtype="string[pyarrow]")
+    df26=pd.read_excel(r4,dtype="string[pyarrow]")
 
     df_mx=pd.concat([df23,df24,df25,df26])
+    del df23, df24, df25, df26
+    gc.collect()
     #arg
     print('leyendo argentina')
-    ruta23arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG23.csv'
-    ruta24arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG24.csv'
-    ruta25arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG25.csv'
-    ruta26arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG26.csv'
-    df23arg=pd.read_csv(ruta23arg, dtype=str)
-    df24arg=pd.read_csv(ruta24arg, dtype=str)
-    df25arg=pd.read_csv(ruta25arg, dtype=str)
-    df26arg=pd.read_csv(ruta26arg, dtype=str)
+    ruta23arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG23.xlsx'
+    ruta24arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG24.xlsx'
+    ruta25arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG25.xlsx'
+    ruta26arg=r'C:\Users\SSN0609\Downloads\Venta-SemanalARG26.xlsx'
+    df23arg=pd.read_excel(ruta23arg, dtype="string[pyarrow]")
+    df24arg=pd.read_excel(ruta24arg, dtype="string[pyarrow]")
+    df25arg=pd.read_excel(ruta25arg, dtype="string[pyarrow]")
+    df26arg=pd.read_excel(ruta26arg, dtype="string[pyarrow]")
     df_arg=pd.concat([df23arg,df24arg,df25arg,df26arg])
+    del df23arg, df24arg, df25arg, df26arg
+    gc.collect()
     #chi
     print('leyendo chile')
-    ruta23ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI23.csv'
-    ruta24ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI24.csv'
-    ruta25ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI25.csv'
-    ruta26ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI26.csv'
-    df23ch=pd.read_csv(ruta23ch, dtype=str)
-    df24ch=pd.read_csv(ruta24ch, dtype=str)
-    df25ch=pd.read_csv(ruta25ch, dtype=str)
-    df26ch=pd.read_csv(ruta26ch, dtype=str)
+    ruta23ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI23.xlsx'
+    ruta24ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI24.xlsx'
+    ruta25ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI25.xlsx'
+    ruta26ch=r'C:\Users\SSN0609\Downloads\Venta-SemanalCHI26.xlsx'
+    df23ch=pd.read_excel(ruta23ch, dtype="string[pyarrow]")
+    df24ch=pd.read_excel(ruta24ch, dtype="string[pyarrow]")
+    df25ch=pd.read_excel(ruta25ch, dtype="string[pyarrow]")
+    df26ch=pd.read_excel(ruta26ch, dtype="string[pyarrow]")
     df_ch=pd.concat([df23ch,df24ch,df25ch,df26ch])
+    del df23ch,df24ch,df25ch,df26ch
+    gc.collect()
+    """
 
-    #"""
 
-
-    #df_arg = pd.read_excel(path_arg, header=0,dtype=str)
-    #df_mx = pd.read_excel(path_mx, header=0,dtype=str)
-    #df_ch = pd.read_excel(path_ch, header=0,dtype=str)
+    df_arg = pd.read_excel(path_arg, header=0,dtype=str)
+    df_mx = pd.read_excel(path_mx, header=0,dtype=str)
+    df_ch = pd.read_excel(path_ch, header=0,dtype=str)
     
     
     df_ch.rename(columns={'Semana':'Year-Week'},inplace=True)
@@ -352,17 +358,17 @@ def nsv_usd(df_datamind_week, path_fx):
 
 
 
-#======================
+#===============================================================
 # --- MERCADO LIBRE
-#======================
+#===============================================================
 def group_meli(path_meli_sales):
     lst_files_meli = []
-    all_files_meli = path_meli_sales.glob("*meli_sbd*.xlsx")
+    all_files_meli = path_meli_sales.glob("*meli_sbd*.parquet")
 
     # Se anexan los archivos en una sola lista
 
     for filename in all_files_meli:
-        df = pd.read_excel(filename, index_col=None, header=0,dtype=str)
+        df =  pd.read_parquet(filename).astype(str)
         lst_files_meli.append(df)
     df_meli_sales = pd.concat(lst_files_meli, axis=0, ignore_index=True)
     return df_meli_sales
@@ -418,111 +424,143 @@ def meli(df_meli_sales, path_meli_sku,lst_columns):
 #=====================
 #--- UPDATE
 #====================
-
-def read_files_parquets(output_path,df,name_file,metrics):
+def read_files_parquets(output_path, df, name_file, metrics):
     """
-    Lee archivos Parquet del directorio que contiene los archivos ya procesados
-    Leo solo los archivos cuyo year-month, contiene una semana que debe ser actualizada o agregada
-    
-    Args:
-        input_path (str): Ruta del directorio donde se encuentran los archivos Parquets (.parquet) a consolidar.
-        df_new (pd.DataFrame): DataFrame con la data nueva para identificar meses requeridos.
-
-    Returns:
-        pd.DataFrame or None: DataFrame consolidado con todos los datos de los archivos, o None si no se encuentran
-        archivos o la lectura falla sin consolidar nada.
-     """
-    lst_year_month = df['Year-Month'].unique().tolist()
+    Lee solo los archivos Parquet necesarios según Year-Month
+    y normaliza cada archivo antes de concatenarlo.
+    """
+    lst_year_month = df['Year-Month'].dropna().astype(str).unique().tolist()
     lst_year_month.sort()
 
-    lst_files=[]
-    for date in lst_year_month:
-        lst_files.append(name_file+date+'.parquet')
+    lst_files = [f"{name_file}{date}.parquet" for date in lst_year_month]
 
-    # --- LECTURA Y CONSOLIDACION DE ARCHIVOS ---
     all_files_parquets = glob.glob(os.path.join(output_path, "*.parquet"))
 
     archivos_filtrados = [
-    archivo for archivo in all_files_parquets 
-    if os.path.basename(archivo) in lst_files
+        archivo for archivo in all_files_parquets
+        if os.path.basename(archivo) in lst_files
     ]
 
     if not archivos_filtrados:
         print(f"Info: No se encontraron archivos históricos previos para los meses solicitados en '{output_path}'.")
-        # Retornamos un DataFrame vacío con las mismas columnas para no romper el concat posterior
         return pd.DataFrame(columns=df.columns)
 
-    # Leer cada archivo y agregarlo a una lista de DataFrames:
-    lst_files_xlsx = []
+    # Solo las columnas necesarias
+    cols_needed = df.columns.tolist()
+
+    frames = []
+
     for filename in archivos_filtrados:
         try:
             print(f"Leyendo archivo: {os.path.basename(filename)}")
-            # Evitar sobrescribir la variable 'df' que viene como argumento
-            df_temp = pd.read_parquet(filename)
-            lst_files_xlsx.append(df_temp)
-        except PermissionError:
-            print(f"  [ERROR] Permiso denegado para leer el archivo: {os.path.basename(filename)}."
-                  "\n  Asegúrate de que no esté abierto y vuelve a intentarlo.")
-        except Exception as e:
-            print(f"  [ERROR] No se pudo procesar el archivo {os.path.basename(filename)}: {e}")
 
-    # Concatenar todos los DataFrames en uno solo
-    if not lst_files_xlsx:
+            df_temp = pd.read_parquet(
+                filename,
+                engine="pyarrow",
+                columns=cols_needed
+            )
+
+            # Normalizar archivo por archivo
+            for col in df_temp.columns:
+                if col in metrics:
+                    df_temp[col] = pd.to_numeric(
+                        df_temp[col],
+                        errors='coerce',
+                        downcast='float'
+                    ).fillna(0.0)
+
+                elif col == 'Date':
+                    df_temp[col] = pd.to_datetime(
+                        df_temp[col],
+                        errors='coerce'
+                    )
+
+                elif col == 'Country':
+                    df_temp[col] = (
+                        df_temp[col]
+                        .astype("string")
+                        .str.strip()
+                        .str.lower()
+                        .replace({
+                            'méxico': 'mexico',
+                            'perú': 'peru',
+                            'salvador': 'el salvador'
+                        })
+                    )
+
+                else:
+                    # Solo si es object/string
+                    if pd.api.types.is_object_dtype(df_temp[col]) or pd.api.types.is_string_dtype(df_temp[col]):
+                        df_temp[col] = (
+                            df_temp[col]
+                            .astype("string")
+                            .str.upper()
+                            .str.strip()
+                        )
+
+            
+            frames.append(df_temp)
+
+            del df_temp
+            gc.collect()
+
+        except Exception as e:
+            raise RuntimeError(
+                f"No se pudo procesar el archivo {os.path.basename(filename)}: {e}"
+            ) from e
+
+    if not frames:
         return pd.DataFrame(columns=df.columns)
 
-    df_consolidated = pd.concat(lst_files_xlsx, axis=0, ignore_index=True)
+    df_consolidated = pd.concat(frames, axis=0, ignore_index=True)
 
-    # Normalización robusta: Convertimos métricas a float y fechas a datetime.
-    # Solo aplicamos transformaciones de texto (upper/strip) a columnas que no son métricas ni fechas.
-    for col in df_consolidated.columns:
-        if col in metrics:
-            df_consolidated[col] = pd.to_numeric(df_consolidated[col], errors='coerce', downcast='float').fillna(0.0)
-
-        elif col == 'Date':
-            df_consolidated[col] = pd.to_datetime(df_consolidated[col], errors='coerce')
-        else:
-            df_consolidated[col] = df_consolidated[col].astype(str).str.upper().str.strip()
+    del frames
+    gc.collect()
 
     return df_consolidated
+import gc
+import pandas as pd
 
 def update_datamind_meli(df_datamind_meli, df_meli_sales_historic):
     """
-    Realiza un Upsert incremental optimizado en memoria y velocidad.
-    Evita la duplicación de DataFrames pesados mediante indexación booleana directa.
+    Realiza un Upsert incremental optimizado en memoria.
+    Evita concatenaciones masivas de strings en el histórico y libera RAM agresivamente con gc.collect().
     """
-    # 1. Validar casos base de forma proactiva para ahorrar cómputo
+    # 1. Validar casos base
     if df_datamind_meli.empty:
         return df_meli_sales_historic
     if df_meli_sales_historic.empty:
         return df_datamind_meli
 
-    # 2. Crear las llaves únicas de forma rápida
-    # En el set nuevo (pequeño), crear la llave concatenada está bien
-    df_datamind_meli['key_update'] = df_datamind_meli['Year-Week'] + df_datamind_meli['Country']
-    
-    # Convertir a 'set' de Python: la búsqueda con `.isin()` en un set es O(1) (instantánea)
-    weeks_to_update = set(df_datamind_meli['key_update'].unique())
-
-    # 3. Filtrar el histórico SIN crear columnas nuevas en él
-    # Concatenamos de forma virtual en la evaluación booleana para ahorrar RAM
-    historic_keys = df_meli_sales_historic['Year-Week'] + df_meli_sales_historic['Country']
-    
-    # Máscara booleana: Mantenemos solo lo que NO está en el set de actualización
-    mask_to_keep = ~historic_keys.isin(weeks_to_update)
-
-    # 4. Filtrar por asignación directa (In-place filtering simulado)
-    # Conservamos solo las filas deseadas del histórico usando la máscara
-    df_meli_sales_historic_filtered = df_meli_sales_historic.loc[mask_to_keep]
-
-    # 5. Limpieza preventiva de la columna temporal en el set nuevo
-    df_datamind_meli = df_datamind_meli.drop(columns=['key_update'])
-
-    # 6. Concatenación final directa
-    # Ya validamos arriba que ninguno de los dos está vacío si llega a este punto
-    df_meli_sales_update = pd.concat(
-        [df_meli_sales_historic_filtered, df_datamind_meli], 
-        ignore_index=True
+    # 2. Extraer combinaciones únicas (Year-Week, Country) del lote nuevo (pequeño)
+    # Usar tuplas evita concatenar millones de strings en el histórico
+    keys_to_update = set(
+        df_datamind_meli[['Year-Week', 'Country']].drop_duplicates().itertuples(index=False, name=None)
     )
+
+    # 3. Construir máscara booleana sobre el histórico sin añadir columnas
+    historic_idx = pd.MultiIndex.from_frame(df_meli_sales_historic[['Year-Week', 'Country']])
+    mask_to_keep = ~historic_idx.isin(keys_to_update)
+
+    # Liberar el MultiIndex y el set inmediatamente
+    del historic_idx, keys_to_update
+    gc.collect()
+
+    # 4. Filtrar el histórico y liberar la máscara booleana
+    df_historic_filtered = df_meli_sales_historic.loc[mask_to_keep]
+    del mask_to_keep
+    gc.collect()
+
+    # 5. Concatenación final directa (copy=False evita duplicar buffers innecesariamente)
+    df_meli_sales_update = pd.concat(
+        [df_historic_filtered, df_datamind_meli],
+        ignore_index=True,
+        copy=False
+    )
+
+    # 6. Liberar la vista filtrada antes de retornar
+    del df_historic_filtered
+    gc.collect()
 
     return df_meli_sales_update
 
@@ -583,7 +621,7 @@ def edas(path_edas,lst_columns_datamind):
     for col in [c for c in lst_columns_datamind if c not in df_edas.columns]:
             df_edas[col] = np.nan
     df_edas=df_edas[lst_columns_datamind]
-    metrics = [ 'Venta bruta', 'Venta costo', 'Unidades vendidas', 'Precio Publico Estimado']
+    metrics = ['Venta neta', 'Venta bruta', 'Venta costo', 'Unidades vendidas', 'Precio Publico Estimado']
     for col in metrics:
         if col in df_edas.columns:
             df_edas[col] = pd.to_numeric(df_edas[col], errors='coerce').fillna(0.0)

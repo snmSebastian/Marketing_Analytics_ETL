@@ -48,7 +48,7 @@ from typing import List, Union
 # Se importan las funciones de procesamiento de datos compartidas (read_files)
 # y la lógica de clasificación de productos (Master_Products/column_processing).
 from Fill_Rate.Process_ETL.Process_Files import  read_files,clean_sku
-from Master_Products.column_processing import (obtain_new_products, assign_sku_base, assign_info_by_key,
+from Master_Products.Process_ETL.column_processing import (obtain_new_products, assign_sku_base, assign_info_by_key,
                               assign_gpp_by_portafolio, verify_psd, verify_gpp,
                               corded_or_cordless_or_gas, assing_qty_batteries, assing_voltaje,
                               assign_bare, assign_sub_brand, review_sku_base_with_diferent_category)

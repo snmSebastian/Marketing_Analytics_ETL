@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 
-from Sales.Process_ETL.Update import read_files_parquets
+from Sales.main.Update import read_files_parquets
 
 # =========================================================================
 # FUNCIONES DE SOPORTE PARA MÉTRICAS AVANZADAS

@@ -10,8 +10,10 @@ para enviarte una notificación por correo confirmando si la carga fue exitosa o
 el proceso falló en algún punto.
 """
 # --- 1. Definir la ubicación del proyecto ---
+
 $ProjectRoot = "C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts"
-$PythonExe = "$ProjectRoot\venv_Scripts_RMA\Scripts\python.exe"
+
+$PythonExe = "$ProjectRoot\.venv\Scripts\python.exe"
 
 # ---  Cambiar al Directorio de Trabajo ---
 # CRÍTICO: Esto asegura que 'Automation.Workflows' sea importable.

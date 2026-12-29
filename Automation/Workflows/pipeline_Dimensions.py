@@ -1,30 +1,21 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
 """
+
 
 #==================
 #--- LIBRERIAS
@@ -46,17 +37,17 @@ def main():
     Returns: None: La función ejecuta procesos externos y envía una notificación por email
     """
     print(f'{"="*80}')
-    print("--- 🔄 INICIANDO PROCESO:UPDATES ETL ---")
+    print("---  INICIANDO PROCESO:UPDATES ETL ---")
     print(f'{"="*80}')
 
     #==================================================================
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -77,14 +68,14 @@ def main():
     # Directorio donde se encuentran todos tus módulos (la carpeta 'Scripts')
     DIRECTORIO_RAIZ_MODULOS = BASE_PATH / 'Scripts'
     #---- PRODUCTS
-    modulo_products = 'Master_Products.Update_md_products' 
-    modulo_hts='Master_Products.Update_File_HTS'
-    modulo_pwt='Master_Products.Update_File_PWT'
-    modeulo_trades_dw='Master_Products.Update_Trades_Dewalt'
-    modulo_sku_review='Master_Products.Generate_sku_review'
+    modulo_products = 'Master_Products.main.Update_md_products' 
+    modulo_hts='Master_Products.main.Update_File_HTS'
+    modulo_pwt='Master_Products.main.Update_File_PWT'
+    modeulo_trades_dw='Master_Products..main.Update_Trades_Dewalt'
+    modulo_sku_review='Master_Products.main.Generate_sku_review'
 
     #----CUSTOMERS
-    modulo_customers='Master_Customers.Update'
+    modulo_customers='Master_Customers.main.Update'
     modulo_Query_Customers='Snowflake.Conection.QueryCustomers'
     
     # Diccionario de módulos a ejecutar: {nombre_amigable: nombre_del_modulo}
@@ -109,7 +100,7 @@ def main():
     # Diccionario para almacenar los resultados: {nombre_amigable: (codigo_salida, output)}
 
     resultados_ejecucion = {}
-    print("\n--- 🚀 INICIANDO EJECUCIÓN PIPELINE DIMENSIONS ---")
+    print("\n>>>  INICIANDO EJECUCIÓN PIPELINE DIMENSIONS >>>")
 
     for nombre_amigable, modulo in MODULOS_ETL.items():
         #print(f"\n| Ejecutando: {nombre_amigable} ({modulo})...")
@@ -206,7 +197,7 @@ def main():
     # =============================
     
     # Llamada a la función
-    lst_email = ['sebastian.nunez@sbdinc.com','Adrian.Orozco@sbdinc.com','Jorge.Fernandez@sbdinc.com']
+    lst_email = ['sebastian.nunez@sbdinc.com','Adrian.Orozco@sbdinc.com']
     send_etl_report(
         resultados_ejecucion, 
         lst_email, 
@@ -221,12 +212,12 @@ if __name__ == "__main__":
         # Solo reportamos si NO es el error específico de Outlook COM
         outlook_error_code = -2147352567 
         if hasattr(e, 'args') and e.args and e.args[0] == outlook_error_code:
-            print("\n| ✅ Correo enviado con éxito.")
+            print("\n|  Correo enviado con éxito.")
             # Salida exitosa (código 0) aunque hubo una excepción COM "fantasma"
             sys.exit(0) 
         else:
             # Si es otro error inesperado, lo mostramos
-            print(f"\n| 🚨 ERROR CRÍTICO INESPERADO en Pipeline: {e}")
+            print(f"\n| ERROR CRÍTICO INESPERADO en Pipeline: {e}")
             sys.exit(1)
     time.sleep(10) # Puedes dejarlo para mayor seguridad en el cierre del proceso.
 

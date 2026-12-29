@@ -15,8 +15,10 @@ el proceso falló en algún punto.
 # =========================================================================
 
 # --- 1. Definir la ubicación del proyecto ---
+
 $ProjectRoot = "C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts"
-$PythonExe = "$ProjectRoot\venv_Scripts_RMA\Scripts\python.exe"
+
+$PythonExe = "$ProjectRoot\.venv\Scripts\python.exe"
 
 # --- 2. Cambiar al Directorio de Trabajo ---
 # Usamos -LiteralPath para que los espacios y símbolos de OneDrive no rompan la ruta

@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from Sales.Process_ETL.Update import read_files_parquets
+from Sales.main.Update import read_files_parquets
 
 def read_files_parquets_proccesed(input_path,df,name_file,metrics):
     """
@@ -47,7 +47,7 @@ def read_files_parquets_proccesed(input_path,df,name_file,metrics):
         try:
             print(f"Leyendo archivo: {os.path.basename(filename)}")
             # Evitar sobrescribir la variable 'df' que viene como argumento
-            df_temp = pd.read_parquet(filename)
+            df_temp = pd.read_parquet(filename,engine='pyarrow')
             lst_files_xlsx.append(df_temp)
         except PermissionError:
             print(f"  [ERROR] Permiso denegado para leer el archivo: {os.path.basename(filename)}."
@@ -72,7 +72,7 @@ def read_files_parquets_proccesed(input_path,df,name_file,metrics):
             df_consolidated[col] = df_consolidated[col].astype(str).str.upper().str.strip()
 
     return df_consolidated
-
+  
 
 def main():
     """
@@ -94,9 +94,10 @@ def main():
         #===============================
         # --- Lectura de archivos 
         #===============================
-        df_datalake = read_files_parquets(sales_update_raw_dir)
+        lst_columns=['Source System','Document Type','fk_Country','fk_year_month','Total Sales','NSV']
+        df_datalake = read_files_parquets(sales_update_raw_dir,columns=lst_columns,mostrar_progreso=True)
         metrics=['Total Sales','NSV']
-        df_dataflow=read_files_parquets_proccesed(sales_dataflow,df_datalake,'sales_',metrics)
+        df_dataflow= read_files_parquets(sales_dataflow,columns=lst_columns,mostrar_progreso=True)
         print('dataflow')
         df_datalake=df_datalake[['Source System','Document Type','fk_Country','fk_year_month','Total Sales','NSV']]
         df_dataflow=df_dataflow[['Source System','Document Type','fk_Country','fk_year_month','Total Sales','NSV']]
@@ -129,7 +130,11 @@ def main():
                         'NSV':'sum'
                         }).reset_index())
 
-        df_result=pd.merge(df_group_dataflow,df_group_datalake,how='left',on=['Source System', 'Document Type', 'Year Month', 'Country'],suffixes=('_dataflow', '_datalake'))
+        df_result=pd.merge(
+            df_group_dataflow,df_group_datalake,
+            how='left',
+            on=['Source System', 'Document Type', 'Year Month', 'Country'],
+            suffixes=('_dataflow', '_datalake'))
         print('merge')
         print(f'{df_result['Year Month'].unique()}')
         df_result=df_result[['Source System','Document Type','Year Month','Country','GSV_dataflow','NSV_dataflow','GSV_datalake','NSV_datalake']]

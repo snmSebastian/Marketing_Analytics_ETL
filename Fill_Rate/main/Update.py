@@ -35,7 +35,8 @@ import sys
 from pathlib import Path
 
 # Importamos las funciones ya creadas que usaremos nuevamente
-from .Process_Files import read_files, asign_country_code, process_columns, group_parquet, format_columns,clean_sku
+from Fill_Rate.Process_ETL.Process_Files import read_files, asign_country_code, process_columns,
+from Sales.Process_ETL.Process_Files import  group_parquet, format_columns,clean_sku
 
 
 

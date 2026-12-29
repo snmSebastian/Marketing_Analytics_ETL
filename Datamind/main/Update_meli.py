@@ -13,9 +13,9 @@ import sys
 from datetime import datetime
 
 from pathlib import Path
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
-from Master_Products.Update_md_products import create_inverse_brand_map,BRAND_STANDARD_MAP
-from Datamind.Process_Files import *
+from Sales.Process_ETL.Process_Files import clean_sku
+from Master_Products.Process_ETL.column_processing import create_inverse_brand_map,BRAND_STANDARD_MAP
+from Datamind.Process_ETL.Process_Files import *
 
 
 def  main():
@@ -33,13 +33,15 @@ def  main():
         print('read sales')
         df_2024=pd.read_excel(path_sales_onedrive/'meli_sbd_202438_lastweek.xlsx',dtype=str)
         df_2025=pd.read_excel(path_sales_onedrive/'meli_sbd_202501_lastweek.xlsx',dtype=str)
-        df_2026=pd.read_excel(path_sales_onedrive/'meli_sbd_202601_lastweek.xlsx',dtype=str)
+        df_20261=pd.read_excel(path_sales_onedrive/'meli_sbd_202601_202647.xlsx',dtype=str)
+        df_20262=pd.read_excel(path_sales_onedrive/'meli_sbd_202648_lastweek.xlsx',dtype=str)
+        df_2026=pd.concat([df_20261,df_20262])                
         print('save sku')
         df_sku.to_excel(path_meli_sku)
         print('save sales')
-        df_2024.to_excel(path_meli_sales/'meli_sbd_202438_lastweek.xlsx',index=False)
-        df_2025.to_excel(path_meli_sales/'meli_sbd_202501_lastweek.xlsx',index=False)
-        df_2026.to_excel(path_meli_sales/'meli_sbd_202601_lastweek.xlsx',index=False)
+        df_2024.to_parquet(path_meli_sales/'meli_sbd_202438_lastweek.parquet',index=False)
+        df_2025.to_parquet(path_meli_sales/'meli_sbd_202501_lastweek.parquet',index=False)
+        df_2026.to_parquet(path_meli_sales/'meli_sbd_202601_lastweek.parquet',index=False)
 
         print(">>> Proceso finalizado exitosamente. ✅")
     except Exception as e:

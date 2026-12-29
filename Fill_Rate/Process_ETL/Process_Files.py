@@ -1,24 +1,13 @@
 """
-LIBRERÍA CENTRAL DE PROCESAMIENTO: Módulo Core de Fill Rate y Utilidades Compartidas.
+Funciones de lectura y preparación de datos de Fill Rate.
 
-Este script es el pilar técnico del proyecto. No solo procesa el ETL de Fill Rate, 
-sino que funciona como la "Caja de Herramientas" oficial para Demand y Sales.
+Consolida archivos Excel, asigna países mediante una tabla de referencia
+y prepara nombres de columnas, períodos y clasificaciones.
 
-¿Por qué es el archivo más importante?
- • Centralización: Aquí viven 'group_parquet' y 'format_columns', funciones que 
-   usan los demás módulos para garantizar que todos los datos tengan el mismo formato.
- • Resiliencia: La lectura de archivos (read_files) gestiona errores de permisos y 
-   bloqueos de Excel, evitando que el pipeline se detenga por un archivo abierto.
- • Eficiencia: Al segmentar en Parquet por año-mes, transformamos procesos pesados 
-   en consultas ultrarrápidas para Power BI.
+Las funciones reciben rutas o DataFrames. Algunas modifican los objetos
+recibidos e imprimen mensajes de lectura o error.
 
-Funciones que exporta a otros módulos:
- • format_columns: (Usada por Demand y Sales) Estandariza tipos de datos y limpieza.
- • group_parquet: (Usada por Demand y Sales) El estándar oficial de guardado particionado.
- • read_files: (Usada por Demand) El motor de consolidación de históricos.
-
-💡 NOTA DE ARQUITECTURA: Cualquier cambio en estas funciones core se reflejará 
-automáticamente en Demand y Sales. ¡Cuidado al editar, es el motor compartido!
+Este archivo no incluye un flujo de ejecución ni escribe archivos de salida.
 """
 
 
@@ -38,15 +27,20 @@ import os
 # Lectura de archivos
 def read_files(input_path):
     """
-    Lee archivos Excel de un directorio, los consolida en un dataframe
-    
+    Consolida archivos Excel y normaliza sus columnas como texto.
+
     Args:
-        input_path (str): Ruta del directorio donde se encuentran los archivos Excel (.xlsx) a consolidar.
-    
+        input_path (str): Directorio que contiene los archivos .xlsx.
+
     Returns:
-        pd.DataFrame or None: DataFrame consolidado con todos los datos de los archivos, o None si no se encuentran
-        archivos o la lectura falla sin consolidar nada.
-     """
+        pd.DataFrame or None: Datos concatenados en mayúsculas y sin espacios
+            en los extremos, o None si no se encuentran archivos.
+
+    Notes:
+        Lee la primera hoja de cada archivo con openpyxl. Omite archivos
+        con errores de lectura, pero si todos fallan provoca IndexError.
+        Los valores ausentes pueden convertirse en texto.
+    """
     
     # --- LECTURA Y CONSOLIDACION DE ARCHIVOS ---
     # Buscar todos los archivos .xlsx en el directorio de entrada.
@@ -85,18 +79,21 @@ def read_files(input_path):
 # Asignacion pais
 def asign_country_code(df_consolidated, df_country):
         """
-        Asigna el código de país a cada fila del DataFrame df
-        usando el DataFrame country como referencia.
+        Asigna 'fk_Country' mediante una clave compuesta de país y destino.
 
         Args:
-            df_consolidated (pd.DataFrame): DataFrame principal con los datos de Fill Rate.
-                                            Debe contener las columnas 'Country Code' y 'Destination Country'.
-            df_country (pd.DataFrame): DataFrame de referencia para el mapeo de países.
-                                       Debe contener 'Country Code Concat' y 'Country'.
+            df_consolidated (pd.DataFrame): Datos con 'Country Code'
+                y 'Destination Country'.
+            df_country (pd.DataFrame): Referencia con 'Country Code Concat'
+                y 'Country'; las claves deben ser únicas.
 
         Returns:
-            pd.DataFrame: El DataFrame df_consolidated original, modificado con las nuevas columnas 'code concat country'
-                          y 'fk_Country'.    
+            pd.DataFrame: El mismo objeto con 'code concat country'
+                y 'fk_Country'. Sin coincidencia, el país queda ausente.
+
+        Notes:
+            Concatena los componentes sin separador y normaliza la clave.
+            También normaliza todas las columnas de df_country directamente.
         """
         # Crear una columna 'code concat country' que concatena 'Country Code' y 'Destination Country'
         df_consolidated['code concat country'] = df_consolidated['Country Code'].astype(str) + df_consolidated['Destination Country'].astype(str)
@@ -185,99 +182,6 @@ def process_columns(df_consolidated,lst_columns):
                 print(f"Error: La columna {e} no se encontró en los archivos. ")
     return df_processed
 
-def format_columns(df: pd.DataFrame, lst_columns_str: list, lst_columns_float: list) -> pd.DataFrame:
-    """
-    Convierte las columnas especificadas a str o float, manejando errores de conversión:
-    - Los errores en float se convierten a NaN y luego a 0.
-    - Los valores NaN/nulos/errores en str se convierten a la cadena vacía "".
-    """
-    df=df.copy()
-    df=df[lst_columns_str+lst_columns_float]
-    # 1. CONVERSIÓN Y LIMPIEZA DE CADENAS (STR)
-    for col in lst_columns_str:
-        # 1.1. Convertir a str
-        df[col] = df[col].astype(str)
-        
-        # 1.2. Limpieza de strings: minúsculas, reemplazo de 'nan' a '', y eliminar espacios
-        df[col] = (df[col].str.lower()
-                           .str.replace('nan', '', regex=False)
-                           .str.strip())
-        
-        # 1.3. Opcional: Manejo de nulos originales que no son 'nan' string (ej. np.nan)
-        # Aunque astype(str) maneja la mayoría, este fillna es un seguro extra.
-        df[col] = df[col].fillna('')
-
-    # 2. CONVERSIÓN A FLOTANTE (FLOAT) con manejo de errores
-    for col in lst_columns_float:
-        # 2.1. Conversión con manejo de errores (errors='coerce' -> errores a NaN)
-        df[col] = pd.to_numeric(df[col], errors='coerce')
-        df[col]=df[col].fillna(np.nan)  # Asegurar que los NaN se manejen correctamente
-        # 2.2. Reemplazar NaN (errores de conversión) por 0, y asegurar dtype float
-        df[col] = df[col].fillna(0).astype(np.float32)
-        
-    return df
-
-
-def group_parquet(df_processed, output_path, name=str):
-    """ Guarda un dataframe consolidado en archivos Parquet segmentados por año-mes.
-    Args:
-        df_processed (pd.DataFrame): DataFrame ya limpio y procesado. Debe contener la columna 'fk_year_month'.
-        output_path (str): Ruta del directorio donde se guardarán los archivos Parquet particionados.
-        name (str, optional): Prefijo para los nombres de los archivos Parquet generados. Por defecto es 'fill_rate'. 
-
-    Returns:
-        None: La función no devuelve un valor, sino que guarda los archivos en el disco.
-    """
-    # 1. Asegurar que la carpeta destino existe (evita errores de I/O)
-    os.makedirs(output_path, exist_ok=True)
-
-    # 2. Agrupamos
-    # Se crea un mapeo de indices donde
-        # llave: fk_year_month
-        #valor: indice de filas que poseen dicha llave
-        
-    groups = df_processed.groupby('fk_year_month', sort=False)
-
-    for period, group in groups:
-        # Construcción eficiente de la ruta
-        filename = f"{name}_{period}.parquet"
-        full_path = os.path.join(output_path, filename)
-        
-        # 3. Guardar: Usamos el engine 'pyarrow' explícitamente (es el más rápido)
-        # y desactivamos el índice para ahorrar espacio y tiempo de cómputo.
-        group.to_parquet(
-            full_path, 
-            index=False, 
-            engine='pyarrow', 
-            compression='snappy' # Equilibrio perfecto entre peso y velocidad
-        )
-
-def clean_sku(df,name_column:str):
-    """
-    Limpia y estandariza la columna del argumento de entrada eliminando caracteres no deseados.
-    Solo permite: Letras (A-Z), Números (0-9), y los caracteres /, \, ., -
-    """
-    
-    # El patrón define una "lista blanca":
-    # ^ dentro de [] significa "todo lo que NO sea lo siguiente"
-    # A-Z0-9: Letras y números
-    # /: Barra inclinada
-    # \\: Barra invertida (se usan dos para escapar el carácter en Python)
-    # \.: Punto (se escapa porque en regex el punto significa "cualquier carácter")
-    # \-: Guion (se pone al final para evitar que defina un rango)
-    allowed_pattern = r'[^A-Z0-9/\\.\-]'
-    df[name_column] = df[name_column].fillna('').astype(str)
-    df[name_column] = (
-        df[name_column]
-        .astype(str)          # Convierte a texto para evitar errores con nulos o números
-        .str.upper()          # Convierte todo a mayúsculas
-        # El replace elimina espacios y caracteres especiales en un solo paso:
-        #.str.replace(allowed_pattern, '', regex=True)
-        .str.replace('#',' ',regex=False)
-        .str.strip()
-
-    )
-    return df
 
 
 

@@ -127,27 +127,12 @@ Crea un entorno virtual con un nombre específico para el proyecto y actívalo.
     source venv_Scripts_Marketing_Analytics/bin/activate
     ```
 
-### 3.4 Instalación de Dependencias 📦
-
-Con el entorno virtual activado, instala todas las librerías necesarias. Esto incluye bibliotecas clave para tu trabajo en Data Science como **pandas**, **numpy**, y **pyarrow** (para el formato Parquet).
-
-```bash
-pip install -r requirements.txt
-```
----
-
-## 4. Verificación y Ejecución ✅
-1. Verificación de Rutas: Asegúrate de que la variable BASE_PATH en scripts/config_paths.py apunte correctamente a tu ubicación de red.
-
-2. **Ejecución Manual (Python):** Puedes probar el proceso de actualización de la Dimensión Producto (SKU):
-```
-python scripts/Master_Products/Update_md_products.py
-```
-(Asegúrate de que los archivos de entrada requeridos existan en la ruta de red configurada antes de ejecutar.)
 
 # 🚀 Gestión del Proyecto con Poetry
 
 Este proyecto utiliza **Poetry** para la gestión de dependencias y entornos virtuales en lugar de los archivos tradicionales `requirements.txt`. Esto garantiza que todas las librerías de Ciencia de Datos, Automatización y Machine Learning (`scikit-learn`, `skforecast`, `statsmodels`, `scrapy`, `pywin32`, etc.) sean 100% compatibles entre sí y no generen conflictos de versiones.
+
+
 
 ---
 

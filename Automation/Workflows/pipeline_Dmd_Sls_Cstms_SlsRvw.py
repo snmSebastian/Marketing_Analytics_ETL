@@ -1,30 +1,21 @@
-"""
-ORQUESTADOR MAESTRO: Cerebro Flexible del Pipeline ETL Regional.
+""""
+Workflow de ejecución secuencial de módulos ETL y notificación de resultados.
 
-Este script es el centro de mando diseñado para ejecutar procesos de datos de forma modular. 
-Su arquitectura permite "encender o apagar" módulos según la necesidad del usuario, 
-simplemente comentando o descomentando las líneas en el diccionario de configuración.
+Configura los módulos de Demand, Sales, Master Customers y generación
+de SKU Review. Delega su ejecución en execute_file_py y entrega los
+códigos de salida y mensajes a send_etl_report.
 
-Módulos que este script puede gestionar:
-    • modulo_customers = 'Master_Customers.Update'
-    • modulo_demand = 'Demand.Process_ETL.Update'
-    • modulo_fill_rate = 'Fill_Rate.Process_ETL.Update'
-    • modulo_sales = 'Sales.Process_ETL.Update'
-    • modulo_products = 'Master_Products.Update_md_products' 
-    • modulo_sku_review = 'Master_Products.Generate_sku_review'
-    • modulo_hts = 'Master_Products.Update_File_HTS'
-    • modulo_pwt = 'Master_Products.Update_File_PWT'
+Utiliza el intérprete de Python actual y una ruta fija al directorio Scripts.
+No activa un entorno virtual ni contiene llamadas directas para actualizar
+o detener Dataflows de Power BI.
 
-¿Qué hace exactamente este script?
- 1. PREPARACIÓN: Mapea las rutas y activa el Python del VENV para evitar conflictos.
- 2. EJECUCIÓN: Itera sobre los módulos seleccionados, capturando logs y códigos de salida.
- 3. NOTIFICACIÓN: Genera un reporte dinámico en Outlook:
-    - ÉXITO: Confirma que la data está lista para los Dataflows de Power BI Service.
-    - FALLO: Detiene el flujo y lanza una ALERTA CRÍTICA para proteger la integridad de los datos.
+Las funciones de ejecución y notificación se importan desde .Emails;
+su implementación no se incluye en este archivo.
 
 Nota técnica: Incluye un parche para ignorar errores irrelevantes de la API COM de Outlook 
 que ocurren tras un envío exitoso.
 """
+
 
 
 #==================
@@ -56,10 +47,10 @@ def main():
     # --- Definición Específica del Entorno Virtual ---
 
     # La ruta que proporcionaste:
-    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts\venv_Scripts_RMA")
+    RUTA_ENTORNO = Path(r"C:\Users\SSN0609\OneDrive - Stanley Black & Decker\LAG Analytics & Data Repository - Documents\Analytics_Workspace\Scripts")
     # En Windows, el ejecutable está dentro de la carpeta 'Scripts'
     # y el nombre del archivo es 'python.exe'
-    PYTHON_EXEC_PATH = str(RUTA_ENTORNO / "Scripts" / "python.exe")
+    PYTHON_EXEC_PATH = sys.executable
 
     # Opcional: Una verificación rápida para asegurarte de que la ruta es correcta
     if not Path(PYTHON_EXEC_PATH).exists():
@@ -86,14 +77,14 @@ def main():
     modulo_query_Demand='Snowflake.Conection.QueryDemand'
     modulo_query_Sales='Snowflake.Conection.QuerySales'
 
-    modulo_demand='Demand.Process_ETL.Update'
-    modulo_sales='Sales.Process_ETL.Update'
+    modulo_demand='Demand.main.Process_ETL.Update'
+    modulo_sales='Sales.main.Process_ETL.Update'
     
     #modulo_hts='Master_Products.Update_File_HTS'
     #modulo_pwt='Master_Products.Update_File_PWT'
-    modulo_customers='Master_Customers.Update'
+    modulo_customers='Master_Customers.main.Update'
     
-    modulo_sku_review='Master_Products.Generate_sku_review'
+    modulo_sku_review='Master_Products.main.Generate_sku_review'
 
     # Diccionario de módulos a ejecutar: {nombre_amigable: nombre_del_modulo}
     MODULOS_ETL = {
@@ -140,19 +131,17 @@ def main():
     BODY_TEMPLATE_EXITO = f"""
     <html>
     <body>
-        <h2 style="color: green;">✅ ¡Proceso ETL Finalizado con Éxito!</h2>
         <p>Hola,</p>
         
         <hr style="border: 1px solid #ccc;">
 
-        <h3>1. Acciones Automáticas (Dataflows)</h3>
+        <h3>Acciones Automáticas (Dataflows)</h3>
         <p>A continuación, se procederá automáticamente a la <b>actualización de los Dataflows</b> en Power BI Service:</p>
         <ul>
             <li>Demand</li>
             <li>Sales</li>
             <li>Master Customers</li>
-            <li>SKU Review  </li>           
-
+            
         </ul>
 
         <p style="margin-top: 30px;">Saludos,</p>
@@ -168,12 +157,11 @@ def main():
     BODY_TEMPLATE_FALLO = f"""
     <html>
     <body>
-        <h2 style="color: red;"> ¡ATENCIÓN! Fallos en la actualización</h2>
-        <p>Estimado equipo,</p>
+        <p>Hola equipo, buen día</p>
         <p>El proceso ETL falló. Se detectaron <b>{{num_fallidos}} errores</b> de un total de <b>{{total_modulos}} módulos</b>. Se requiere revisión inmediata.</p>
         
         <p style="font-weight: bold; color: red; margin-top: 15px;">
-            🚫 Proceso Detenido: Hasta que el problema se solucione, la <b>actualización de los Dataflows</b> de Demand, Sales,  Master Customers ha sido <b>paralizada</b> para evitar inyectar datos corruptos.
+             Proceso Detenido: Hasta que el problema se solucione, la <b>actualización de los Dataflows</b> de Demand, Sales,  Master Customers ha sido <b>paralizada</b> para evitar inyectar datos corruptos.
         </p>
         
         <hr style="border: 1px solid #ccc;">
@@ -181,7 +169,6 @@ def main():
         <h3>Resumen de Errores:</h3>
         {{detalle_errores}} 
         
-        <p style="margin-top: 20px;">Por favor, revise los logs en el servidor para el detalle completo.</p>
         
         <p style="margin-top: 30px;">Saludos.</p>
         

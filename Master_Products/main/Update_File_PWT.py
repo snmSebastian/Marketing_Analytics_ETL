@@ -28,38 +28,8 @@ de que nadie lo tenga abierto o el script va a tronar por permisos de Excel.
 import pandas as pd
 import numpy as np
 import sys
-from Fill_Rate.Process_ETL.Process_Files import clean_sku
-from Master_Products.Update_md_products import update_master_data
-from Master_Products.column_processing  import assign_proyects
-
-def update_file_pwt(md_product,lst_columns_pwt,df_pwt):
-    """
-    Filtra el Maestro de Productos por la SBU 'PWT' y realiza una validación de calidad sobre sus columnas de clasificación
-    (Group 1, Group 2). Clasifica cada SKU en base a dos estados:
-        1) 'New sku' (no existe en el archivo PWT de referencia).
-        2) 'SKU Existente - Revisión' (existe, pero sus campos clave Group 1 y/o Group 2 contienen datos faltantes o por defecto,
-           indicados por el separador '-').
-
-    Args:
-        md_product (pd.DataFrame): El DataFrame del Maestro de Productos principal.
-        lst_columns_pwt (list): Lista de columnas PWT y de clasificación necesarias.
-        df_pwt (pd.DataFrame): El DataFrame de referencia de PWT (archivo de trabajo).
-
-    Returns: pd.DataFrame: DataFrame listo para exportar que contiene solo los SKUs PWT, incluyendo la columna 'check_sku' con el estado de
-             verificación y la necesidad de revisión.
-    """
-    df_filter_pwt=md_product[((md_product['GPP SBU']=='PWT') | (md_product['GPP SBU']=='FAS')| (md_product['GPP SBU']=='ANF')|(md_product['GPP SBU']=='HHD')|(md_product['GPP SBU']=='MED')) &
-                             (md_product['Brand'].str.upper()=='DEWALT')][lst_columns_pwt].copy()
-    mask_sku_md=df_filter_pwt['SKU'].isin(df_pwt['SKU'])
-    df_filter_pwt['source_sku']=np.where(
-                                mask_sku_md, 
-                                'SKU Ya Existente', 
-                                'Nueva Existencia'
-                             )
-    df_filter_pwt=df_filter_pwt.sort_values(by=['source_sku','SKU','SKU Base'])
-    df_filter_pwt=df_filter_pwt[lst_columns_pwt+['source_sku']]
-    df_filter_pwt=df_filter_pwt.fillna('-')
-    return df_filter_pwt
+from Sales.Process_ETL.Process_Files import clean_sku
+from Master_Products.Process_ETL.column_processing  import assign_proyects,update_file_pwt,update_master_data
 
 def main():
     """	

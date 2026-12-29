@@ -1,29 +1,65 @@
-# 📦 Master_Products: El Guardián de la Dimensión SKU
+# 📦 Funciones de Procesamiento de Productos
 
-### ¿Para qué hice esto realmente?
-Este módulo es la "Fuente de Verdad" de todos los productos. Lo hice para centralizar la jerarquía (GPP), clasificaciones aduaneras (HTS) y especificaciones técnicas (PWT). Su función principal es asegurar que cada SKU tenga una sola marca, categoría y nombre estándar, evitando que los reportes de Power BI dupliquen datos por errores de dedo en Excel.
-
-### Estado actual
-**Estable pero Semi-Manual.** El script `Update_md_products.py` funciona perfectamente, pero depende totalmente de que yo (u otro analista) abra el Excel de revisión y escriba "ok" en los nuevos productos. Sin ese paso humano, el maestro no se actualiza.
-
-### Conexiones
-- **Depende de:** `Generate_sku_review.py` (el que busca productos nuevos).
-- **Alimenta a:** Todo el universo analítico. Si este archivo falla, `Sales` y `Demand` se quedan sin nombres de productos.
-
-### Piedras en el zapato
-- **El Filtro del "OK":** Si un SKU nuevo no aparece, es porque olvidaste escribir "ok" en la columna `check_sku`. El script es despiadado: no "ok", no entra.
-- **Nombres de Marcas:** Si aparece una marca rara, hay que actualizar el `BRAND_STANDARD_MAP` dentro del código, si no, se queda como está.
-- **Excel Bloqueado:** No corras el script con el `Master Products.xlsx` abierto. El error de "Permission Denied" es un clásico aquí.
-
-### Glosario para humanos
-- **`Upsert`**: Actualizar si ya existe, insertar si es nuevo.
-- **`GPP_Key`**: Una llave inventada (División-Categoría-Portafolio) para que el cruce de datos no falle por un espacio extra.
-- **`huérfanos`**: Productos que aparecen en las ventas pero no tenemos idea de qué son porque no están en este maestro.
-
-### Rescate de Datos
-Para actualizar el maestro después de poner los "ok":
-1. Ejecuta **`python Master_Products/Update_md_products.py`**
-2. Verifica que el archivo final no haya perdido filas (el script hace un backup automático antes de sobrescribir).
+> Esta carpeta contiene funciones para identificar SKU nuevos, completar información del maestro de productos y asignar clasificaciones.
 
 ---
-*Última auditoría: Abril 2026.*
+
+## 1. ¿Qué hace? 🧩
+
+| Grupo | Funcionalidad |
+| :--- | :--- |
+| **Productos nuevos** | Compara los SKU de Sales, Fill Rate y Demand con el maestro y devuelve los que aún no existen. |
+| **SKU Base** | Busca el prefijo más largo que coincida con un SKU base conocido. |
+| **Información y GPP** | Completa valores ausentes desde tablas de referencia, busca GPP por portafolio y valida códigos. |
+| **Atributos** | Aplica reglas sobre SKU y descripciones para asignar tipo de energía, baterías, voltaje, Bare y submarca. |
+| **Proyectos** | Asigna proyectos, Dewalt XR, clasificación industrial, Perform & Protect y Power Connect. |
+| **Clasificación Stanley** | Asigna categorías principales y cruza referencias de accesorios. |
+| **Revisión del maestro** | Identifica SKU base asociados a distintas combinaciones de SBU y categoría. |
+
+---
+
+## 2. ¿Qué información necesita? 📥
+
+Según la función utilizada:
+
+- Datos de Sales, Fill Rate y Demand.
+- Maestro de productos y SKU base conocidos.
+- Referencias de GPP y listado de SKU PSD.
+- Tablas de proyectos, líneas de producto y accesorios.
+
+Los nombres de las columnas y los formatos de las claves deben coincidir con los utilizados por cada función.
+
+---
+
+## 3. ¿Cómo se utiliza? ▶️
+
+El archivo es una biblioteca de funciones: **no ejecuta un proceso completo por sí solo**.
+
+Otro script se encarga de:
+
+1. Cargar las fuentes y referencias.
+2. Llamar a las funciones en el orden necesario.
+3. Revisar y guardar los resultados.
+
+**Dependencias:** pandas, NumPy y acceso al módulo `Fill_Rate.Process_ETL.Process_Files`, del que se importan funciones.
+
+---
+
+## 4. ¿Qué devuelve? 📤
+
+- Una tabla de SKU nuevos para completar o revisar.
+- Datos de productos enriquecidos con clasificaciones y atributos.
+- Valores individuales, como SKU base, GPP, voltaje o cantidad de baterías.
+- Una tabla de inconsistencias de clasificación para revisión.
+
+Este archivo no guarda resultados ni realiza consultas directas a Snowflake.
+
+---
+
+## 5. Consideraciones ⚠️
+
+- Los atributos se asignan mediante reglas de texto; no constituyen una verificación de las características técnicas del producto.
+- Algunas funciones modifican directamente los DataFrames recibidos.
+- Las asignaciones de proyectos buscan primero por `SKU` y después por `SKU Base`.
+- Varias referencias conservan la primera coincidencia cuando hay claves duplicadas.
+- Los cambios en las reglas afectan a los datos que vuelvan a procesarse; no actualizan automáticamente archivos históricos.

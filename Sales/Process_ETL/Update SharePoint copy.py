@@ -13,7 +13,7 @@ import sys
 
 # La importación debe ser relativa al paquete actual.
 from Fill_Rate.Process_ETL.Process_Files import read_files, asign_country_code, process_columns, group_parquet,format_columns
-from Fill_Rate.Process_ETL.Update import read_parquets_to_update,update_parquets
+from Fill_Rate.main.Update import read_parquets_to_update,update_parquets
 from Sales.Process_ETL.Process_Files import (assign_nsv,assign_selling_unit_price,assign_NPI_New_Carryover,
                                              LaunchYear_VR,assign_num_batteries, assign_NSV_NPI_w_Combo)
 
